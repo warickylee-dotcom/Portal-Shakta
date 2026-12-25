@@ -1,12 +1,32 @@
 'use strict';
 /* admin.js — masuk, reset OTP, dan panel admin. Semua data dimuat sekali; pindah menu tidak memanggil server. */
 const MENU = [['ringkasan', 'Ringkasan', 'rumah'], ['aplikasi', 'Aplikasi', 'kotak'], ['studio', 'Perusahaan & Studio', 'cat'], ['ai', 'AI Agent', 'robot'], ['perbaikan', 'Perbaikan', 'alat'], ['keamanan', 'Keamanan', 'perisai'], ['laporan', 'Laporan', 'daftar']];
-const TEMA = [['hutan', 'Hijau Hutan', '#1B2E22'], ['biru', 'Biru Shakta', '#14233b'], ['indigo', 'Indigo Emas', '#211e4a'], ['cokelat', 'Cokelat Arsitektur', '#3f2e20']];
 const opsi = (daftar, pilih) => daftar.map(x => `<option value="${esc(x[0])}" ${String(x[0]) === String(pilih) ? 'selected' : ''}>${esc(x[1])}</option>`).join('');
 const STATUS = { Menunggu: ['Pending', 'tunggu'], Manual: ['Requires Administrator', 'link'] };
 const lencana = s => `<span class="badge ${s === 'OK' || s === 'Successfully Repaired' ? 'ok' : s === 'Failed' ? 'gagal' : 'tunggu'}">${esc(s)}</span>`;
 const bidang = f => Object.fromEntries(new FormData(f).entries());
 const kosong = (n, t) => `<tr><td colspan="${n}" class="redup" style="text-align:center;padding:24px">${esc(t)}</td></tr>`;
+
+/* ---------- bagian dashboard (halaman Ringkasan) ---------- */
+const WIDGET = {
+  d_sapaan: { nama: 'Sapaan', tunggal: 1, awal: { judul: 'Selamat datang', isi: 'Semua aplikasi dan data dalam satu tempat.' }, kolom: [['judul', 'Judul'], ['isi', 'Isi', 'panjang'], ['foto', 'Gambar', 'foto']], html: b => `<div class="panel sapaan ${b.foto ? 'berfoto' : ''}">${b.foto ? gambarMedia(b.foto) : ''}<div><h2>${esc(nilaiB(b, 'judul'))}</h2><p>${baris(nilaiB(b, 'isi'))}</p></div></div>` },
+  d_angka: { nama: 'Angka utama', tunggal: 1, html() {
+    const d = Admin.d; return `<div class="metrik-baris">${[[d.aplikasi.filter(a => a.tampil === 'ya').length, 'Aplikasi tampil', 'kotak'], [d.aplikasi.length, 'Total aplikasi', 'daftar'], [d.antrean.filter(x => x.status === 'Menunggu').length, 'Menunggu persetujuan', 'alat'], [d.logAman.filter(x => x.tingkat === 'KRITIS').length, 'Peringatan kritis tercatat', 'perisai']].map(m => `<div class="metrik"><i class="mi">${ik(m[2])}</i><b>${m[0]}</b><span>${m[1]}</span></div>`).join('')}</div>`; } },
+  d_cek: { nama: 'Daftar periksa setup', tunggal: 1, html() {
+    const d = Admin.d, cek = [['Akun admin dibuat', true, ''], ['Semua aplikasi tampil punya perusahaan', d.aplikasi.filter(a => a.tampil === 'ya').every(a => a.id_perusahaan), 'aplikasi'],
+    ['Logo semua perusahaan terisi', d.perusahaan.every(p => p.logo), 'studio'], ['Database aplikasi ber-AI terhubung', d.aplikasi.some(a => a.ai_aktif === 'ya' && a.id_spreadsheet), 'aplikasi'],
+    ['Kunci API AI tersimpan', d.kunciAi > 0, 'ai'], ['Jadwal AI aktif', d.agen.aktif === 'ya', 'ai'], ['Sudah pernah membuat backup', d.backup.length > 0, 'perbaikan']], n = cek.filter(c => c[1]).length;
+    return `<div class="panel"><h3>Daftar periksa setup ulang (${n}/${cek.length})</h3><div class="bar"><i style="width:${n / cek.length * 100}%"></i></div>
+    ${cek.map(c => `<div class="baris" style="justify-content:space-between"><span><span class="badge ${c[1] ? 'ok' : 'tunggu'}">${c[1] ? 'Selesai' : 'Belum'}</span> ${c[0]}</span>${!c[1] && c[2] ? `<button class="btn kecil" data-menu="${c[2]}">Atur</button>` : ''}</div>`).join('')}</div>`; } },
+  d_cadangan: { nama: 'Cadangan', tunggal: 1, html: () => `<div class="panel"><h3>Cadangan</h3><div class="baris"><button class="btn utama" data-do="backup">Backup semua database ke Drive</button><button class="btn" data-do="ekspor">Unduh pengaturan portal</button><button class="btn" data-do="impor">Pulihkan pengaturan</button><button class="btn" data-do="migrasi">Pindahkan dari aplikasi lama</button></div>
+    <p class="redup"><a href="${esc(amanUrl(Admin.d.urlDatabase))}" target="_blank" rel="noopener" style="color:var(--cream)">Buka database portal (Google Sheets)</a></p></div>` },
+  d_aplikasi: { nama: 'Pintasan aplikasi', tunggal: 1, html: () => `<div class="panel"><h3>Aplikasi</h3><div class="pintasan">${Admin.d.aplikasi.map(a => `<a href="${esc(amanUrl(a.url))}" target="_blank" rel="noopener noreferrer"><span class="ikon" style="--a:${amanWarna(a.warna)}">${ik(a.ikon)}</span><b>${esc(a.nama)}</b></a>`).join('')}</div></div>` },
+  d_aktivitas: { nama: 'Aktivitas terbaru', tunggal: 1, html: () => `<div class="panel"><h3>Aktivitas terbaru</h3>${Admin.d.logAi.slice(0, 6).map(x => `<div class="baris rapat"><span class="redup">${tgl(x.waktu)}</span><span>${esc(x.aksi)}: ${esc(x.hasil)}</span></div>`).join('') || '<p class="redup">Belum ada.</p>'}</div>` }
+};
+const blokAdmin = t => (uraiDaftar(t.adm_blok) || ['d_angka', 'd_cek', 'd_cadangan'].map(j => ({ id: j, jenis: j, tampil: 'ya' }))).filter(b => b && (WIDGET[b.jenis] || BLOK[b.jenis]));
+const htmlAdmin = (l, edit) => { const d = Admin.d, c = { t: d.terbit, d: { aplikasi: d.aplikasi, perusahaan: d.perusahaan, klien: d.klien || [], metrik: d.metrik || [], jadwalPerHari: 0 }, edit: false };
+  return l.filter(b => b.tampil !== 'tidak').map(b => WIDGET[b.jenis] ? `<div data-blok="${esc(b.id)}">${WIDGET[b.jenis].html(b)}</div>` : BLOK[b.jenis].html(b, c)).join('') || (edit ? '<div class="kosong">Tambah bagian di panel kiri.</div>' : ''); };
+const jamDua = j => String(j || '').split(',').map(x => { const m = x.trim().match(/^(\d{1,2})(?:[:.](\d{2}))?$/); return m ? m[1].padStart(2, '0') + ':' + (m[2] || '00') : ''; }).filter(Boolean);
 
 const Admin = {
   d: null, menu: 'ringkasan', jawaban: '', langkahReset: 1, userReset: '', memuat: false,
@@ -16,13 +36,20 @@ const Admin = {
     if (this.d) return this.gambar();
     if (this.memuat) return;
     this.memuat = true;
+    // muat ulang halaman: tampilkan salinan sesi ini dulu, lalu segarkan diam-diam
+    let salinan = null; try { salinan = JSON.parse(sessionStorage.getItem('shk_admin')); } catch (e) { }
+    if (salinan) { this.d = salinan; this.gambar(); const r = await api('admin.data', {}, { diam: true }); this.memuat = false; if (r.success) { this.terima(r.data); this.segarkanLayar(); } return; }
     $('#app').innerHTML = '<div class="masuk"><div class="kerangka" style="width:min(420px,100%)"></div></div>';
     const r = await api('admin.data');
     this.memuat = false;
-    if (r.success) { this.d = r.data; if (location.hash.startsWith('#/admin')) this.gambar(); }
+    if (r.success) { this.terima(r.data); if (location.hash.startsWith('#/admin')) this.gambar(); }
     else if (r.code !== 'SESI') $('#app').innerHTML = `<div class="masuk"><div class="kosong">${esc(r.message)}<br><br><button class="btn utama" data-do="muatUlang">Coba lagi</button></div></div>`;
   },
-  sesiHabis() { if (!Sesi.token) return; Sesi.token = ''; this.d = null; toast('Sesi berakhir. Silakan masuk lagi.', 'warn'); if (location.hash.startsWith('#/admin')) this.layarMasuk(); },
+  terima(d) { this.d = d; try { sessionStorage.setItem('shk_admin', JSON.stringify(d)); } catch (e) { try { sessionStorage.removeItem('shk_admin'); } catch (x) { } } },
+  lupakan() { Sesi.token = ''; this.d = null; Studio.m = null; try { sessionStorage.removeItem('shk_admin'); } catch (e) { } },
+  /* data baru dari latar tidak boleh mengganggu yang sedang diketik */
+  segarkanLayar() { const a = document.activeElement; if ($('#lapis').children.length || this.menu === 'studio' || (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) return; this.gambar(); },
+  sesiHabis() { if (!Sesi.token) return; this.lupakan(); toast('Sesi berakhir. Silakan masuk lagi.', 'warn'); if (location.hash.startsWith('#/admin')) this.layarMasuk(); },
   bingkaiMasuk(judul, ket, isi) {
     $('#app').innerHTML = `<div class="masuk"><form data-form="${judul[0]}" novalidate><span class="pelat"><img src="assets/logo-shakta.png" alt="Shakta Group"></span><h1>${esc(judul[1])}</h1><p class="redup" style="text-align:center">${esc(ket)}</p>${isi}<p class="galat" role="alert"></p><a href="#/" class="redup" style="text-align:center;font-size:13px">← Kembali ke Portal Utama</a></form></div>`;
   },
@@ -51,46 +78,36 @@ const Admin = {
       return;
     }
     const r = await api(jenis === 'buat' ? 'auth.buatAkun' : 'auth.login', d);
-    if (r.success) { Sesi.token = r.data.token; this.d = r.admin; this.menu = 'ringkasan'; toast(r.message); this.gambar(); }
+    if (r.success) { Sesi.token = r.data.token; Studio.m = null; this.terima(r.admin); this.menu = 'ringkasan'; toast(r.message); this.gambar(); }
     else { galat.textContent = r.message; b.disabled = false; }
   },
 
   /* ---------- satu pintu aksi: respons membawa data terbaru ---------- */
   async aksi(nama, data, o) {
     const r = await api(nama, data, o);
-    if (r.admin) { this.d = r.admin; this.gambar(); Publik.diminta = 0; Publik.segarkan(true); }
+    if (r.admin) { this.terima(r.admin); this.gambar(); Publik.diminta = 0; Publik.segarkan(true); }
     if (r.message) toast(r.message, r.success ? 'ok' : 'bad');
     return r;
   },
   gambar() {
     if (!this.d || !location.hash.startsWith('#/admin')) return;
-    document.documentElement.dataset.tema = this.d.terbit.tema;
+    Warna.pasang(document.documentElement, this.d.terbit, 'adm_');
     const y = window.scrollY;
-    $('#app').innerHTML = `<div class="admin"><nav class="sisi" aria-label="Menu admin"><div class="merek"><span class="pelat"><img src="assets/logo-shakta.png" alt="Shakta Group"></span></div>
-      ${MENU.map(m => `<button data-menu="${m[0]}" ${m[0] === this.menu ? 'aria-current="page"' : ''}>${ik(m[2])}${m[1]}</button>`).join('')}</nav>
+    $('#app').innerHTML = `<div class="admin ${bacaLokal('shk_ciut', false) ? 'ciut' : ''}"><nav class="sisi" aria-label="Menu admin"><div class="merek"><span class="pelat"><img src="assets/logo-shakta.png" alt="Shakta Group"></span></div>
+      ${MENU.map(m => `<button data-menu="${m[0]}" title="${esc(m[1])}" ${m[0] === this.menu ? 'aria-current="page"' : ''}>${ik(m[2])}<span>${m[1]}</span></button>`).join('')}<button class="ciutkan" data-do="ciut" title="Kecilkan atau besarkan menu" aria-label="Kecilkan atau besarkan menu">${ik('kecil')}<span>Kecilkan menu</span></button></nav>
       <div class="utama-admin"><div class="atas-admin"><h2>${MENU.find(m => m[0] === this.menu)[1]}</h2><div class="baris"><a class="btn kecil" href="#/">${ik('keluar')}Lihat Portal</a><button class="btn kecil" data-do="akun">Ganti Kata Sandi</button><button class="btn kecil bahaya" data-do="logout">Logout</button></div></div>
       <div class="isi">${this['h_' + this.menu]()}</div></div></div>`;
     window.scrollTo(0, y);
     if (this.menu === 'ai') AiSetup.pasang($('#panelAi'), { api: (a, p) => api(a, p), toast, ikon: n => ({ naik: ik('naik'), turun: ik('turun'), ubah: ik('edit'), hapus: ik('hapus'), tambah: ik('tambah') })[n] || ({ uji: '⚡', muat: '↻', tautan: '↗', info: 'ℹ' })[n] });
     if (this.menu === 'aplikasi') this.pasangSeret();
+    if (this.menu === 'studio') Studio.pasang(); else Media.isi($('#app'));
   },
   app: id => Admin.d.aplikasi.find(a => a.id === id),
   namaApp(id) { const a = this.app(id); return a ? a.nama : id || '-'; },
   namaPer(id) { const p = this.d.perusahaan.find(p => p.id === id); return p ? p.nama : '-'; },
   pilihDb(id) { return `<select id="${id}"><option value="">Semua aplikasi</option>${opsi(this.d.aplikasi.filter(a => a.id_spreadsheet).map(a => [a.id, a.nama]), '')}</select>`; },
 
-  h_ringkasan() {
-    const d = this.d, menunggu = d.antrean.filter(x => x.status === 'Menunggu').length;
-    const cek = [['Akun admin dibuat', true, ''], ['Semua aplikasi tampil punya perusahaan', d.aplikasi.filter(a => a.tampil === 'ya').every(a => a.id_perusahaan), 'aplikasi'],
-    ['Logo semua perusahaan terisi', d.perusahaan.every(p => p.logo), 'studio'], ['Database aplikasi ber-AI terhubung', d.aplikasi.some(a => a.ai_aktif === 'ya' && a.id_spreadsheet), 'aplikasi'],
-    ['Kunci API AI tersimpan', d.kunciAi > 0, 'ai'], ['Jadwal AI aktif', d.agen.aktif === 'ya', 'ai'], ['Sudah pernah membuat backup', d.backup.length > 0, 'perbaikan']];
-    const n = cek.filter(c => c[1]).length;
-    return `<div class="metrik-baris">${[[d.aplikasi.filter(a => a.tampil === 'ya').length, 'Aplikasi tampil'], [d.aplikasi.length, 'Total aplikasi'], [menunggu, 'Menunggu persetujuan'], [d.logAman.filter(x => x.tingkat === 'KRITIS').length, 'Peringatan kritis tercatat']].map(m => `<div class="metrik"><b>${m[0]}</b><span>${m[1]}</span></div>`).join('')}</div>
-    <div class="panel"><h3>Daftar periksa setup ulang (${n}/${cek.length})</h3><div class="bar"><i style="width:${n / cek.length * 100}%"></i></div>
-    ${cek.map(c => `<div class="baris" style="justify-content:space-between"><span><span class="badge ${c[1] ? 'ok' : 'tunggu'}">${c[1] ? 'Selesai' : 'Belum'}</span> ${c[0]}</span>${!c[1] && c[2] ? `<button class="btn kecil" data-menu="${c[2]}">Atur</button>` : ''}</div>`).join('')}</div>
-    <div class="panel"><h3>Cadangan</h3><div class="baris"><button class="btn utama" data-do="backup">Backup semua database ke Drive</button><button class="btn" data-do="ekspor">Unduh pengaturan portal</button><button class="btn" data-do="impor">Pulihkan pengaturan</button><button class="btn" data-do="migrasi">Pindahkan dari aplikasi lama</button></div>
-    <p class="redup"><a href="${esc(amanUrl(d.urlDatabase))}" target="_blank" rel="noopener" style="color:var(--cream)">Buka database portal (Google Sheets)</a></p></div>`;
-  },
+  h_ringkasan() { return htmlAdmin(blokAdmin(this.d.terbit)); },
   h_aplikasi() {
     const d = this.d;
     return `<div class="panel"><div class="baris" style="justify-content:space-between"><button class="btn utama" data-do="appBaru">${ik('tambah')}Tambah Aplikasi</button>
@@ -130,25 +147,13 @@ const Admin = {
       h.innerHTML = r.success ? r.data.map(x => `<button type="button" class="btn kecil" data-sid="${esc(x.id)}">${esc(x.nama)}</button>`).join('') || 'Tidak ditemukan.' : esc(r.message);
       h.onclick = e => { const b = e.target.closest('[data-sid]'); if (b) { f.id_spreadsheet.value = b.dataset.sid; f.ai_aktif.value = 'ya'; h.textContent = 'Terpilih: ' + b.textContent; } };
     };
-    $('#bSimpan', dg.el).onclick = async e => { const b = e.currentTarget; b.disabled = true; const r = await this.aksi('app.simpan', Object.assign(bidang(f), { id: v.id })); if (r.success) dg.tutup(); else b.disabled = false; };
+    $('#bSimpan', dg.el).onclick = async e => { const b = e.currentTarget; b.disabled = true; const r = await this.aksi('app.simpan', Object.assign(bidang(f), { id: v.id })); if (!r.success) { b.disabled = false; return; } dg.tutup(); if (r.data && r.data.periksa) this.periksaBaru(r.data.id); };
   },
 
-  h_studio() {
-    const d = this.d, t = d.draf;
-    const pilih = (n, l) => `<label class="cek"><input type="checkbox" name="${n}" ${t[n] === 'ya' ? 'checked' : ''}>${l}</label>`;
-    return `<div class="panel"><div class="baris" style="justify-content:space-between"><h3>Perusahaan dan logo</h3><button class="btn utama kecil" data-do="perBaru">${ik('tambah')}Tambah</button></div>
-    ${d.perusahaan.map(p => `<div class="baris" style="justify-content:space-between"><span class="baris"><span class="pelat" style="min-width:80px">${amanLogo(p.logo) ? `<img src="${esc(amanLogo(p.logo))}" alt="" referrerpolicy="no-referrer">` : '—'}</span><b>${esc(p.nama)}</b><span class="badge ${p.tampil === 'ya' ? 'ok' : ''}">${p.tampil === 'ya' ? 'Tampil' : 'Tersembunyi'}</span></span><span class="baris"><button class="btn kecil" data-do="perUbah" data-id="${esc(p.id)}">Edit</button><button class="btn kecil bahaya" data-do="perHapus" data-id="${esc(p.id)}">Hapus</button></span></div>`).join('')}</div>
-    <form class="panel" id="fStudio"><h3>Studio Tampilan</h3><input type="hidden" name="tema" value="${esc(t.tema)}">
-    <div class="tema">${TEMA.map(x => `<button type="button" data-tema-pilih="${x[0]}" aria-pressed="${t.tema === x[0]}" style="background:${x[2]}">${x[1]}</button>`).join('')}</div>
-    <label>Judul<input name="judul" value="${esc(t.judul)}"></label><label>Subjudul<textarea name="subjudul">${esc(t.subjudul)}</textarea></label><label>Banner pengumuman (kosongkan bila tidak ada)<input name="banner" value="${esc(t.banner)}"></label>
-    <div class="dua"><label>Kartu per baris<select name="kolom">${opsi([1, 2, 3, 4, 5, 6].map(x => [x, x]), t.kolom)}</select></label><label>Lama satu putaran logo: <span id="detik">${esc(t.kecepatan)}</span> detik<input type="range" name="kecepatan" min="8" max="90" value="${esc(t.kecepatan)}"></label></div>
-    <div class="baris">${pilih('hero', 'Bagian hero')}${pilih('logo_berjalan', 'Logo berjalan')}${pilih('statistik', 'Angka ringkas')}</div>
-    <div class="baris"><button type="button" class="btn" data-do="pratinjau">Pratinjau draf</button><button type="button" class="btn" data-do="draf">Simpan Draf</button><button type="button" class="btn utama" data-do="terbit">Terbitkan</button></div></form>`;
-  },
-  nilaiStudio() { const f = $('#fStudio'), v = bidang(f); ['hero', 'logo_berjalan', 'statistik'].forEach(k => v[k] = f[k].checked ? 'ya' : 'tidak'); return v; },
-  editorPer(p) {
-    const v = Object.assign({ nama: '', logo: '', tampil: 'ya', urutan: this.d.perusahaan.length + 1 }, p); let logo = v.logo;
-    const dg = dialog({ judul: v.id ? 'Edit perusahaan' : 'Tambah perusahaan', isi: `<form class="panel" style="border:0;padding:0" id="fPer"><label>Nama<input name="nama" value="${esc(v.nama)}"></label>
+  h_studio() { return Studio.html(); },
+  editorPer(p, klien) {
+    const v = Object.assign({ nama: '', logo: '', tampil: 'ya', urutan: (klien ? this.d.klien || [] : this.d.perusahaan).length + 1 }, p), sebut = klien ? 'klien' : 'perusahaan'; let logo = v.logo;
+    const dg = dialog({ judul: (v.id ? 'Edit ' : 'Tambah ') + sebut, isi: `<form class="panel" style="border:0;padding:0" id="fPer"><label>Nama<input name="nama" value="${esc(v.nama)}"></label>
       <label>Logo (PNG atau JPEG)<input type="file" id="berkas" accept="image/png,image/jpeg"></label><div><span class="pelat" id="lihatLogo"></span></div>
       <div class="dua"><label>Urutan<input type="number" name="urutan" value="${esc(v.urutan)}"></label><label>Tampil<select name="tampil">${opsi([['ya', 'Ya'], ['tidak', 'Tidak']], v.tampil)}</select></label></div></form>`, kaki: '<button class="btn" data-x>Batal</button><button class="btn utama" id="bSimpan">Simpan</button>' });
     const lihat = () => $('#lihatLogo', dg.el).innerHTML = amanLogo(logo) ? `<img src="${esc(logo)}" alt="Logo" style="height:48px;max-width:200px">` : 'Belum ada logo';
@@ -158,15 +163,16 @@ const Admin = {
       if (!/^image\/(png|jpeg)$/.test(x.type)) return toast('Hanya PNG atau JPEG.', 'bad');
       try { logo = await kecilkan(x); lihat(); } catch (err) { toast(err.message, 'bad'); }
     };
-    $('#bSimpan', dg.el).onclick = async () => { const r = await this.aksi('per.simpan', Object.assign(bidang($('#fPer', dg.el)), { id: v.id, logo })); if (r.success) dg.tutup(); };
+    $('#bSimpan', dg.el).onclick = async () => { const r = await this.aksi(klien ? 'klien.simpan' : 'per.simpan', Object.assign(bidang($('#fPer', dg.el)), { id: v.id, logo })); if (r.success) dg.tutup(); };
   },
 
   h_ai() {
-    const a = this.d.agen, jam = String(a.jadwal).split(',');
-    return `<div class="panel"><h3>Konsol perintah</h3><div class="baris">${['pantau sekarang', 'audit', 'patroli', 'jadwal 7 dan 15', 'berapa jumlah data uji kompetensi?'].map(x => `<button class="btn kecil" data-contoh="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+    const a = this.d.agen, jam = jamDua(a.jadwal);
+    return `<div class="panel"><h3>Konsol perintah</h3><div class="baris">${['pantau sekarang', 'audit', 'patroli', 'jadwal 7, 12 dan 18.30', 'berapa jumlah data uji kompetensi?'].map(x => `<button class="btn kecil" data-contoh="${esc(x)}">${esc(x)}</button>`).join('')}</div>
     <form data-form="perintah" class="baris"><input id="perintah" placeholder="Tulis perintah atau pertanyaan…" style="flex:1;width:auto" aria-label="Perintah"><button class="btn utama">Kirim</button></form>${this.jawaban ? `<div class="jawab">${esc(this.jawaban)}</div>` : ''}</div>
-    <form class="panel" data-form="agen"><h3>Jadwal otomatis (2 kali sehari)</h3><div class="dua"><label>Jam pertama (WIB)<input type="number" min="0" max="23" name="j1" value="${esc(jam[0])}"></label><label>Jam kedua (WIB)<input type="number" min="0" max="23" name="j2" value="${esc(jam[1] || '')}"></label>
-    <label>Baris per batch<input type="number" min="5" max="50" name="ukuran_batch" value="${esc(a.ukuran_batch)}"></label><label>Email peringatan<input type="email" name="email_peringatan" value="${esc(a.email_peringatan)}"></label><label>Status<select name="aktif">${opsi([['ya', 'Aktif'], ['tidak', 'Nonaktif (manual saja)']], a.aktif)}</select></label></div>
+    <form class="panel" data-form="agen"><h3>Jadwal otomatis</h3><div class="dua"><label>Berapa kali sehari<select id="jamKali">${opsi(Array.from({ length: 12 }, (_, i) => [i + 1, i + 1 + ' kali']), jam.length)}</select></label><label>Status<select name="aktif">${opsi([['ya', 'Aktif'], ['tidak', 'Nonaktif (manual saja)']], a.aktif)}</select></label></div>
+    <b>Jam berjalan (WIB)</b><div class="baris" id="jamDaftar">${jam.map((x, i) => `<input type="time" name="jam" value="${x}" required aria-label="Jam ke-${i + 1}" style="width:150px">`).join('')}</div><p class="redup">Google menjalankannya sekitar 15 menit sebelum atau sesudah jam yang dipilih. Semakin sering, semakin banyak kuota AI terpakai.</p>
+    <div class="dua"><label>Baris per batch<input type="number" min="5" max="50" name="ukuran_batch" value="${esc(a.ukuran_batch)}"></label><label>Email peringatan<input type="email" name="email_peringatan" value="${esc(a.email_peringatan)}"></label></div>
     <div class="baris"><button class="btn utama">Simpan jadwal</button><button type="button" class="btn" data-do="pantau">Jalankan Sekarang</button></div></form>
     <div class="panel"><h3>Penyedia AI dan model</h3><div id="panelAi"></div></div>`;
   },
@@ -177,7 +183,7 @@ const Admin = {
     <div class="panel"><div class="baris">${this.pilihDb('dbPilih')}<button class="btn" data-do="rekam">Rekam struktur resmi</button></div><div class="baris"><button class="btn utama" data-do="audit">Audit data</button><button class="btn" data-do="backup">Backup sekarang</button><button class="btn" data-do="rapikan">Rapikan judul tabel</button></div>
     <p class="redup">Temuan dibuat dengan aturan tetap. Nilai yang sudah ada hanya diubah setelah Anda menyetujui, dan dicadangkan lebih dulu.</p></div>
     <div class="panel"><h3>Temuan (${d.antrean.length})</h3><div class="gulir"><table><thead><tr><th><input type="checkbox" id="semua" aria-label="Pilih semua"></th><th>Aplikasi · lokasi</th><th>Jenis</th><th>Nilai lama</th><th>Usulan</th><th>Risiko</th></tr></thead><tbody>
-    ${d.antrean.map(x => `<tr><td>${x.status === 'Menunggu' ? `<input type="checkbox" data-temuan="${esc(x.id)}" aria-label="Pilih">` : ''}<br><span class="badge ${(STATUS[x.status] || [])[1] || ''}">${esc((STATUS[x.status] || [x.status])[0])}</span></td><td>${esc(this.namaApp(x.id_aplikasi))}<br><span class="redup">${esc(x.lokasi)}</span></td><td>${esc(x.jenis)}</td><td style="white-space:pre-wrap">${esc(x.nilai_lama)}</td><td>${esc(x.usulan)}</td><td><span class="badge ${w[x.risiko] || ''}">${esc(x.risiko)}</span></td></tr>`).join('') || kosong(6, 'Belum ada temuan. Tekan "Audit data".')}</tbody></table></div>
+    ${d.antrean.map(x => `<tr><td>${x.status === 'Menunggu' ? `<input type="checkbox" data-temuan="${esc(x.id)}" aria-label="Pilih">` : ''}<br><span class="badge ${(STATUS[x.status] || [])[1] || ''}">${esc((STATUS[x.status] || [x.status])[0])}</span></td><td>${esc(this.namaApp(x.id_aplikasi))}<br><span class="redup">${esc(x.lokasi)}</span></td><td>${esc(x.jenis)}</td><td style="white-space:pre-wrap">${esc(x.nilai_lama)}</td><td>${x.jenis === 'Kolom tanpa judul' ? `<input data-usul="${esc(x.id)}" placeholder="Tulis nama kolom" aria-label="Nama kolom">` : esc(x.usulan)}</td><td><span class="badge ${w[x.risiko] || ''}">${esc(x.risiko)}</span></td></tr>`).join('') || kosong(6, 'Belum ada temuan. Tekan "Audit data".')}</tbody></table></div>
     <div class="baris"><button class="btn utama" data-do="setujui">Setujui dan perbaiki</button><button class="btn" data-do="tolak">Tolak</button></div></div>
     <div class="panel"><h3>Backup dan rollback</h3><div class="gulir"><table><thead><tr><th>Waktu</th><th>Sumber</th><th>Status</th><th></th></tr></thead><tbody>
     ${d.backup.map(b => `<tr><td>${tgl(b.waktu)}</td><td>${esc(b.sumber)}</td><td><span class="badge ${b.status === 'Bisa dibatalkan' ? 'ok' : ''}">${esc(b.status)}</span></td><td><div class="baris"><a class="btn kecil" target="_blank" rel="noopener" href="https://drive.google.com/file/d/${encodeURIComponent(b.id_berkas_drive)}/view">Berkas</a>${b.status === 'Bisa dibatalkan' ? `<button class="btn kecil bahaya" data-do="rollback" data-id="${esc(b.id)}">Rollback</button>` : ''}</div></td></tr>`).join('') || kosong(4, 'Belum ada backup.')}</tbody></table></div></div>`;
@@ -190,12 +196,16 @@ const Admin = {
   },
 
   async lakukan(nama, id, tombol) {
-    const d = this.d, db = () => ($('#dbPilih') || {}).value || '';
+    const d = this.d, db = () => ($('#dbPilih') || {}).value || '', punyaDb = i => d.aplikasi.filter(a => a.id_spreadsheet && (!i || a.id === i));
     if (tombol) tombol.disabled = true;
     try {
       if (nama === 'muatUlang') { this.d = null; await this.buka(); }
       else if (nama === 'lupa') { this.langkahReset = 1; this.layarReset(); }
-      else if (nama === 'logout') { Sesi.token = ''; this.d = null; this.jawaban = ''; this.layarMasuk(); }
+      else if (nama === 'logout') { this.lupakan(); this.jawaban = ''; this.layarMasuk(); }
+      else if (nama === 'ciut') { const c = $('.admin').classList.toggle('ciut'); simpanLokal('shk_ciut', c); }
+      else if (nama === 'klienBaru') this.editorPer({}, true);
+      else if (nama === 'klienUbah') this.editorPer((d.klien || []).find(p => p.id === id), true);
+      else if (nama === 'klienHapus') { if (await tanya('Hapus klien ini?', 'Hapus', true)) await this.aksi('klien.hapus', { id }); }
       else if (nama === 'akun') this.editorAkun();
       else if (nama === 'appBaru') this.editorApp({});
       else if (nama === 'appUbah') this.editorApp(this.app(id));
@@ -204,20 +214,18 @@ const Admin = {
       else if (nama === 'perBaru') this.editorPer({});
       else if (nama === 'perUbah') this.editorPer(d.perusahaan.find(p => p.id === id));
       else if (nama === 'perHapus') { if (await tanya(`Hapus <b>${esc(this.namaPer(id))}</b>?`, 'Hapus', true)) await this.aksi('per.hapus', { id }); }
-      else if (nama === 'draf' || nama === 'terbit') await this.aksi('tampilan.simpan', { nilai: this.nilaiStudio(), terbitkan: nama === 'terbit' });
-      else if (nama === 'pratinjau') this.pratinjau(this.nilaiStudio());
-      else if (nama === 'backup') await this.aksi('backup', { id: db() }, { lama: true });
-      else if (nama === 'audit') await this.aksi('audit', { id: db() }, { lama: true });
+      else if (nama === 'backup') await this.tugas('Backup', 'backup', punyaDb(db()));
+      else if (nama === 'audit') await this.tugas('Audit data', 'audit', punyaDb(db()));
       else if (nama === 'rapikan') { if (!db()) toast('Pilih satu aplikasi dulu.', 'warn'); else await this.aksi('rapikan', { id: db() }, { lama: true }); }
       else if (nama === 'rekam') { if (await tanya('Rekam kondisi database saat ini sebagai struktur yang benar? Data tidak diubah.', 'Rekam')) await this.aksi('struktur.rekam', { id: db() }, { lama: true }); }
-      else if (nama === 'semua') { if (await tanya('Semua database diperiksa ulang. Yang aman (formula, format, dropdown, kolom yang hilang) langsung dijalankan setelah salinan dibuat. Perubahan pada nilai yang sudah ada tetap menunggu persetujuan Anda.', 'Perbaiki semua')) await this.proses('perbaiki.semua'); }
+      else if (nama === 'semua') { if (await tanya('Semua database diperiksa ulang. Yang aman (formula, format, dropdown, kolom yang hilang) langsung dijalankan setelah salinan dibuat. Perubahan pada nilai yang sudah ada tetap menunggu persetujuan Anda.', 'Perbaiki semua')) { await this.tugas('Periksa ulang', 'audit', punyaDb('')); await this.proses('perbaiki.semua', { sudahAudit: true }); } }
       else if (nama === 'pulihkan') await this.proses('pulihkan');
-      else if (nama === 'patroli') await this.aksi('patroli', {}, { lama: true });
-      else if (nama === 'pantau') { toast('AI sedang bekerja, bisa beberapa menit.'); await this.aksi('agen.pantau', {}, { lama: true }); }
+      else if (nama === 'patroli') await this.tugas('Patroli keamanan', 'patroli', punyaDb(''));
+      else if (nama === 'pantau') await this.tugas('AI memeriksa data', 'agen.pantau', punyaDb('').filter(a => a.ai_aktif === 'ya'));
       else if (nama === 'setujui' || nama === 'tolak') {
         const ids = $$('[data-temuan]:checked').map(c => c.dataset.temuan);
         if (!ids.length) toast('Centang temuan dulu.', 'warn');
-        else if (nama === 'tolak' || await tanya(`${ids.length} sel akan diubah di data asli. Nilai lama dicadangkan dulu dan bisa dibatalkan.`, 'Setujui dan perbaiki')) await this.aksi('audit.setujui', { ids, tolak: nama === 'tolak' }, { lama: true });
+        else if (nama === 'tolak' || await tanya(`${ids.length} sel akan diubah di data asli. Nilai lama dicadangkan dulu dan bisa dibatalkan.`, 'Setujui dan perbaiki')) await this.aksi('audit.setujui', { ids, tolak: nama === 'tolak', usulan: Object.fromEntries($$('[data-usul]').map(x => [x.dataset.usul, x.value.trim()])) }, { lama: true });
       }
       else if (nama === 'rollback') { if (await tanya('Kembalikan nilai lama dari backup ini?', 'Rollback', true)) await this.aksi('rollback', { id }, { lama: true }); }
       else if (nama === 'ekspor') { const r = await api('ekspor'); if (r.success) unduh('pengaturan-portal.json', JSON.stringify(r.data, null, 2), 'application/json'); else toast(r.message, 'bad'); }
@@ -231,7 +239,7 @@ const Admin = {
     } finally { if (tombol && tombol.isConnected) tombol.disabled = false; }
   },
   /* proses panjang: status dibaca berkala selama server bekerja */
-  async proses(nama) {
+  async proses(nama, data) {
     let jalan = true;
     const pantau = async () => {
       while (jalan) {
@@ -240,8 +248,8 @@ const Admin = {
         if (jalan && r && r.success && r.data && el) el.innerHTML = `${lencana(r.data.fase)} <span>${esc(r.data.info)}</span>`;
       }
     };
-    $('#progres').innerHTML = lencana('Analyzing'); pantau();
-    const r = await this.aksi(nama, {}, { lama: true }); jalan = false;
+    if ($('#progres')) $('#progres').innerHTML = lencana('Analyzing'); pantau();
+    const r = await this.aksi(nama, data || {}, { lama: true }); jalan = false;
     if (r.success) this.laporan(r.data);
   },
   laporan(x) {
@@ -251,16 +259,35 @@ const Admin = {
       ${x.tanpaStruktur && x.tanpaStruktur.length ? `<p>Struktur resmi belum direkam: ${esc(x.tanpaStruktur.join(', '))}. Formula, kolom, format, dan dropdown database itu belum diperiksa.</p>` : ''}
       ${x.hasil ? `<div class="gulir"><table><thead><tr><th>Pemeriksaan</th><th>Status</th><th>Keterangan</th></tr></thead><tbody>${x.hasil.map(h => `<tr><td>${esc(h.nama)}</td><td>${lencana(h.status)}</td><td>${esc(h.ket)}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`, kaki: '<button class="btn utama" data-x>Tutup</button>' });
   },
-  pratinjau(v) {
-    const lama = Publik.data, apps = this.d.aplikasi.filter(a => a.tampil === 'ya');
-    Publik.data = { aplikasi: apps, perusahaan: this.d.perusahaan, tampilan: v, jadwalPerHari: this.d.agen.aktif === 'ya' ? String(this.d.agen.jadwal).split(',').length : 0 };
-    Publik.saring = ''; Publik.gambar();
-    const b = document.createElement('button'); b.className = 'btn utama'; b.textContent = 'Tutup pratinjau'; b.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:50';
-    b.onclick = () => { Publik.data = lama; this.gambar(); }; $('#app').appendChild(b); window.scrollTo(0, 0);
+  /* pekerjaan berat dikerjakan per aplikasi secara bersamaan; layar tetap bisa dipakai */
+  async tugas(judul, aksi, daftar) {
+    if (!daftar.length) { toast('Belum ada aplikasi yang terhubung ke spreadsheet.', 'warn'); return []; }
+    const k = document.createElement('div'); k.className = 'tugas'; k.setAttribute('role', 'status');
+    k.innerHTML = `<b>${esc(judul)}</b>${daftar.map((a, i) => `<div data-t="${i}"><i class="putaran"></i><span>${esc(a.nama)}</span><small>Berjalan…</small></div>`).join('')}`;
+    $('#tugas').appendChild(k);
+    const hasil = await Promise.all(daftar.map(async (a, i) => {
+      const b = $(`[data-t="${i}"]`, k); let r, total = 0;
+      for (let n = 0; n < 6; n++) {
+        r = await api(aksi, { id: a.id, _ringkas: true }, { lama: true, diam: true });
+        const x = r.data; if (x && x.total) total += x.total;
+        if (!r.success || !x || !x.sisa || x.pesan || !x.total) break;      // sisa baris dilanjutkan otomatis
+        $('small', b).textContent = total + ' baris selesai, sisa ' + x.sisa;
+      }
+      b.className = r.success && !(r.data && r.data.pesan) ? 'beres' : 'gagal'; $('small', b).textContent = total && !r.data.pesan ? total + ' baris diperiksa.' : r.message; return r;
+    }));
+    const baru = await api('admin.data', {}, { diam: true }); if (baru.success) { this.terima(baru.data); this.segarkanLayar(); }
+    setTimeout(() => k.remove(), hasil.every(r => r.success) ? 9000 : 25000); k.onclick = () => k.remove();
+    return hasil;
+  },
+  async periksaBaru(id) {
+    const a = this.d.aplikasi.filter(x => x.id === id); if (!a.length) return;
+    toast('Data ' + a[0].nama + ' langsung diperiksa.');
+    await this.tugas('Periksa kolom dan data', 'audit', a);
+    if (a[0].ai_aktif === 'ya' && this.d && this.d.kunciAi) await this.tugas('AI memeriksa data', 'agen.pantau', a);
   },
   editorAkun() {
     const dg = dialog({ judul: 'Ganti username atau kata sandi', isi: `<form class="panel" style="border:0;padding:0" id="fAkun"><label>Username<input name="username" value="${esc(this.d.username)}" autocomplete="username"></label><label>Kata sandi lama<input type="password" name="sandiLama" autocomplete="current-password"></label><label>Kata sandi baru (kosongkan bila tetap)<input type="password" name="sandiBaru" autocomplete="new-password"></label></form>`, kaki: '<button class="btn utama" id="bSimpan">Simpan</button>' });
-    $('#bSimpan', dg.el).onclick = async () => { const r = await api('auth.ganti', bidang($('#fAkun', dg.el))); toast(r.message, r.success ? 'ok' : 'bad'); if (r.success) { Sesi.token = r.data.token; this.d = r.admin; dg.tutup(); } };
+    $('#bSimpan', dg.el).onclick = async () => { const r = await api('auth.ganti', bidang($('#fAkun', dg.el))); toast(r.message, r.success ? 'ok' : 'bad'); if (r.success) { Sesi.token = r.data.token; this.terima(r.admin); dg.tutup(); } };
   },
   impor() {
     const dg = dialog({ judul: 'Pulihkan pengaturan portal', isi: '<p class="redup">Daftar aplikasi, perusahaan, dan tampilan akan diganti.</p><input type="file" id="bk" accept="application/json">' });
@@ -300,31 +327,34 @@ document.addEventListener('click', e => {
   const m = e.target.closest('[data-menu]'); if (m) { Admin.menu = m.dataset.menu; Admin.gambar(); window.scrollTo(0, 0); return; }
   const b = e.target.closest('[data-do]'); if (b) return Admin.lakukan(b.dataset.do, b.dataset.id, b);
   const c = e.target.closest('[data-contoh]'); if (c) { $('#perintah').value = c.dataset.contoh; $('#perintah').focus(); return; }
-  const t = e.target.closest('[data-tema-pilih]'); if (t) { $('#fStudio').tema.value = t.dataset.temaPilih; $$('[data-tema-pilih]').forEach(x => x.setAttribute('aria-pressed', x === t)); }
 });
 document.addEventListener('change', e => {
   const el = e.target;
-  if (el.dataset.tampil) Admin.aksi('app.tampil', { id: el.dataset.tampil, tampil: el.checked ? 'ya' : 'tidak' });
+  if (el.id === 'jamKali') {
+    const k = $('#jamDaftar'), n = +el.value; while (k.children.length > n) k.lastChild.remove();
+    const ada = $$('input', k).map(x => x.value), usul = ['07:00', '15:00', '12:00', '18:00', '09:00', '20:00', '10:30', '13:30', '16:30', '06:00', '22:00', '00:30'].filter(x => !ada.includes(x));
+    while (k.children.length < n) { const x = document.createElement('input'); x.type = 'time'; x.name = 'jam'; x.required = true; x.value = usul.shift(); x.style.width = '150px'; k.appendChild(x); }
+  }
+  else if (el.dataset.tampil) Admin.aksi('app.tampil', { id: el.dataset.tampil, tampil: el.checked ? 'ya' : 'tidak' });
   else if (el.dataset.posisi) { const ids = Admin.d.aplikasi.map(a => a.id).filter(i => i !== el.dataset.posisi); ids.splice(Math.max(0, (+el.value || 1) - 1), 0, el.dataset.posisi); Admin.aksi('app.urut', { ids }); }
-  else if (el.id === 'kolom') Admin.aksi('tampilan.simpan', { nilai: { kolom: el.value }, terbitkan: false }).then(r => r.success && toast('Tekan "Terbitkan" di Studio agar pengunjung melihatnya.', 'warn'));
+  else if (el.id === 'kolom') Admin.aksi('tampilan.simpan', { nilai: { kolom: el.value }, terbitkan: false }).then(r => { Studio.m = null; return r.success && toast('Tekan "Terbitkan" di Studio agar pengunjung melihatnya.', 'warn'); });
   else if (el.id === 'semua') $$('[data-temuan]').forEach(c => c.checked = el.checked);
 });
 document.addEventListener('input', e => {
   const el = e.target;
   if (el.id === 'saringApp') $$('#tbApp tr').forEach(r => r.hidden = !r.textContent.toLowerCase().includes(el.value.toLowerCase()));
   if (el.id === 'saringLog') $$('.tlog tr').forEach(r => r.hidden = !r.textContent.toLowerCase().includes(el.value.toLowerCase()));
-  if (el.name === 'kecepatan') $('#detik').textContent = el.value;
 });
 document.addEventListener('submit', async e => {
   const f = e.target.closest('[data-form]'); e.preventDefault(); if (!f) return;
   const j = f.dataset.form;
   if (j === 'masuk' || j === 'buat' || j === 'reset') return Admin.kirimMasuk(j, f);
-  if (j === 'agen') { const v = bidang(f); return Admin.aksi('agen.simpan', Object.assign(v, { jadwal: [v.j1, v.j2].filter(x => x !== '').join(',') })); }
+  if (j === 'agen') { const v = bidang(f); return Admin.aksi('agen.simpan', Object.assign(v, { jadwal: new FormData(f).getAll('jam').filter(Boolean).join(',') })); }
   if (j === 'perintah') {
     const b = $('button', f); b.disabled = true;
     const r = await api('agen.perintah', { teks: $('#perintah').value }, { lama: true });
     Admin.jawaban = r.success ? (r.data ? r.data.jawaban : r.message) : r.message;
-    if (r.admin) Admin.d = r.admin;
+    if (r.admin) Admin.terima(r.admin);
     Admin.gambar();
   }
 });
@@ -332,6 +362,7 @@ document.addEventListener('submit', async e => {
 /* ---------- router ---------- */
 function arahkan() {
   const h = location.hash;
+  if (h.startsWith('#/pratinjau')) return;            // bingkai Studio menunggu data dari halaman induk
   $('#lapis').innerHTML = '';
   if (h.startsWith('#/admin')) { Admin.buka(); return; }
   if (h && !h.startsWith('#/')) return;              // jangkar di halaman yang sama

@@ -1,8 +1,8 @@
 // Hanya berkas tampilan yang disimpan. Permintaan ke Apps Script tidak pernah lewat cache.
-const VERSI = 'shakta-3.1.0';
-const ASET = ['./', './index.html', './css/style.css', './js/config.js', './js/inti.js', './js/publik.js', './js/admin.js', './js/ai-setup.js', './manifest.json', './assets/logo-shakta.png'];
+const VERSI = 'shakta-3.2.0';
+const ASET = ['./', './index.html', './css/style.css', './js/config.js', './js/inti.js', './js/blok.js', './js/publik.js', './js/studio.js', './js/admin.js', './js/ai-setup.js', './manifest.json', './assets/logo-shakta.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSI).then(c => c.addAll(ASET))); self.skipWaiting(); });
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== VERSI).map(x => caches.delete(x))))); self.clients.claim(); });
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== VERSI && x !== 'shakta-foto').map(x => caches.delete(x))))); self.clients.claim(); });
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;

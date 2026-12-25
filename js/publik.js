@@ -1,9 +1,9 @@
 'use strict';
 /* publik.js — landing page. Tampil dari salinan tersimpan lebih dulu, lalu disegarkan diam-diam. */
 const Publik = {
-  data: bacaLokal('shk_publik', null), saring: '', galat: '', diminta: 0,
+  data: bacaLokal('shk_publik', null), saring: '', galat: '', diminta: 0, edit: false, hidup: false,
   async segarkan(paksa) {
-    if (!paksa && Date.now() - this.diminta < 30000) return;
+    if (this.edit || (!paksa && Date.now() - this.diminta < 30000)) return;
     this.diminta = Date.now();
     const r = await api('publik', {}, { diam: !!this.data });
     if (r.success) {
@@ -31,33 +31,39 @@ const Publik = {
     return apps.map(a => this.kartu(a)).join('') || '<div class="kosong">Belum ada aplikasi di pilihan ini.</div>';
   },
   gambar() {
-    const d = this.data, el = $('#app');
-    const nav = `<header class="nav"><div class="wrap"><a class="merek" href="#/"><span class="pelat"><img src="assets/logo-shakta.png" alt="Shakta Group"></span><span class="nama-merek">Shakta Group</span></a>
-      <nav class="menu"><a href="#aplikasi">Aplikasi</a><a href="#perusahaan">Perusahaan</a><a href="#tentang">Tentang</a></nav>
+    const d = this.data, el = $('#app'), y = window.scrollY;
+    const nav = isi => `<header class="nav"><div class="wrap"><a class="merek" href="#/"><span class="pelat"><img src="assets/logo-shakta.png" alt="Shakta Group"></span><span class="nama-merek">Shakta Group</span></a>
+      <nav class="menu">${isi}</nav>
       <div class="baris" style="flex-wrap:nowrap"><button class="btn cari" data-cari aria-label="Cari aplikasi">${ik('cari')}<span>Cari aplikasi…</span></button><a class="btn utama" href="#/admin">${ik('perisai')}Admin</a></div></div></header>`;
     if (!d) {
-      el.innerHTML = nav + `<main class="wrap" style="padding-top:40px">${this.galat ? `<div class="kosong">${esc(this.galat)}<br><br><button class="btn utama" data-ulang>Coba lagi</button></div>` : '<div class="grid">' + '<div class="kerangka"></div>'.repeat(3) + '</div>'}</main>`;
+      el.innerHTML = nav('') + `<main class="wrap" style="padding-top:40px">${this.galat ? `<div class="kosong">${esc(this.galat)}<br><br><button class="btn utama" data-ulang>Coba lagi</button></div>` : '<div class="grid">' + '<div class="kerangka"></div>'.repeat(3) + '</div>'}</main>`;
       return;
     }
-    const t = d.tampilan, per = d.perusahaan.filter(p => p.tampil === 'ya');
-    document.documentElement.dataset.tema = t.tema;
-    const filter = per;
-    const chip = (id, n) => `<button class="btn" data-saring="${esc(id)}" aria-pressed="${this.saring === id}">${esc(n)}</button>`;
-    const satu = per.map(p => `<span class="pelat">${amanLogo(p.logo) ? `<img src="${esc(amanLogo(p.logo))}" alt="" referrerpolicy="no-referrer">` : ''}${esc(p.nama)}</span>`).join('');
-    const set = satu.repeat(Math.max(1, Math.ceil(6 / Math.max(1, per.length))));
-    const orbit = d.aplikasi.slice(0, 3).map((a, i) => `<span class="lbl" style="${['right:-6px;top:8px', 'left:-20px;bottom:60px', 'right:0;bottom:36px'][i]};animation-delay:${i}s"><i style="background:${amanWarna(a.warna)}"></i>${esc(a.nama)}</span>`).join('');
-    el.innerHTML = nav + (t.banner ? `<div class="banner">${esc(t.banner)}</div>` : '') +
-      (t.hero === 'ya' ? `<section class="hero"><div class="daun"></div><div class="wrap"><div><span class="tag">${ik('daun')}Portal Operasional Terpadu v3.0</span><h1>${esc(t.judul)}</h1><p>${esc(t.subjudul)}</p><a class="btn utama" href="#aplikasi">Lihat Aplikasi ${ik('turun')}</a></div>
-        <div class="orbit" aria-hidden="true"><div class="putar"><i class="titik" style="left:62%;top:-1%;background:var(--cream)"></i><i class="titik" style="left:40%;bottom:-1%;background:#60A5FA"></i></div><div class="cincin" style="inset:44px"></div><div class="cincin" style="inset:84px"></div><div class="inti">${ik('daun')}</div>${orbit}</div></div></section>` : '') +
-      (t.logo_berjalan === 'ya' && per.length ? `<section class="strip" id="perusahaan" aria-label="Perusahaan"><div class="jalan" style="--detik:${Math.min(90, Math.max(8, +t.kecepatan || 28))}s">${set}<span aria-hidden="true" style="display:contents">${set}</span></div></section>` : '') +
-      `<main><section class="apps wrap" id="aplikasi"><div class="kepala"><div><h2>Daftar Aplikasi Operasional</h2><p>Pilih per perusahaan atau tandai bintang untuk akses cepat.</p></div><div class="chips">${chip('', 'Semua')}${filter.map(p => chip(p.id, p.nama.replace(/^(PT|CV) /, '').replace(' Group Indonesia', '').replace(' Hotel dan Pariwisata Medan', ''))).join('')}</div></div>
-      <div class="grid" id="kisi" style="--kolom:${Math.min(6, Math.max(1, +t.kolom || 3))}">${this.daftar()}</div></section>` +
-      (t.statistik === 'ya' ? `<section class="angka" id="tentang"><div class="wrap"><div><h2>Terstruktur, Terpantau, dan Aman</h2><p class="redup">Pemantauan AI berjalan terjadwal, dan setiap perbaikan data menunggu persetujuan Owner dengan cadangan di Google Drive.</p></div>
-        <div class="kotak"><div class="metrik"><b>${d.aplikasi.length}</b><span>Aplikasi aktif</span></div><div class="metrik"><b>${per.length}</b><span>Perusahaan</span></div><div class="metrik"><b>${d.jadwalPerHari}x</b><span>Pemeriksaan AI per hari</span></div><div class="metrik"><b>${d.aplikasi.filter(a => a.ai_aktif === 'ya').length}</b><span>Dipantau AI</span></div></div></div></section>` : '') +
-      `</main><footer><div class="wrap"><span>Shakta Group · Pusat Akses Sistem &amp; Aplikasi Operasional v3.0</span><span>© ${new Date().getFullYear()} Shakta Group</span></div></footer>`;
+    const t = d.tampilan, c = { t, d, edit: this.edit };
+    Warna.pasang(document.documentElement, t);
+    const isi = blokLanding(t).filter(b => b.tampil !== 'tidak').map(b => BLOK[b.jenis].html(b, c)).join('');
+    const menu = [['aplikasi', 'Aplikasi'], ['perusahaan', 'Perusahaan'], ['klien', 'Klien'], ['tentang', 'Tentang']].filter(m => isi.includes(`id="${m[0]}"`)).map(m => `<a href="#${m[0]}">${m[1]}</a>`).join('');
+    el.innerHTML = nav(menu) + htmlPengumuman(t) + `<main>${isi}</main><footer><div class="wrap"><span>Shakta Group · Pusat Akses Sistem &amp; Aplikasi Operasional v3.0</span><span>© ${new Date().getFullYear()} Shakta Group</span></div></footer>`;
+    Media.isi(el);
+    if (this.edit) { $$('[data-edit]').forEach(e => { e.contentEditable = 'true'; }); window.scrollTo(0, y); }
+    else this.hidupkan();
+  },
+  /* angka menghitung naik dan bagian muncul halus, sekali saja */
+  hidupkan() {
+    if (this.hidup || !('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    this.hidup = true;
+    const amati = new IntersectionObserver(x => x.forEach(e => {
+      if (!e.isIntersecting) return;
+      amati.unobserve(e.target); e.target.classList.add('muncul');
+      $$('[data-hitung]', e.target).forEach(b => {
+        const n = +b.dataset.hitung, akhir = b.textContent; if (!(n > 3)) return;
+        const t0 = performance.now(), jalan = s => { const p = Math.min(1, (s - t0) / 1100); b.textContent = p < 1 ? angkaId(Math.round(n * (1 - (1 - p) ** 3))) : akhir; if (p < 1) requestAnimationFrame(jalan); }; requestAnimationFrame(jalan);
+      });
+    }), { threshold: .12 });
+    $$('main .blok:not(.hero):not(.strip)').forEach(b => amati.observe(b));
   },
   cepat() {
-    if (!this.data || $('#qcari')) return;
+    if (!this.data || this.edit || $('#qcari')) return;
     const d = dialog({ judul: 'Cari aplikasi', isi: '<input id="qcari" placeholder="Ketik nama atau divisi…" autocomplete="off" aria-label="Cari aplikasi"><div class="hasil" style="margin-top:12px"></div>' });
     const q = $('#qcari', d.el), h = $('.hasil', d.el); let pilih = 0;
     const isi = () => {
@@ -71,14 +77,33 @@ const Publik = {
       if (e.key === 'Enter') { const a = $('a.aktif', h); if (a) { a.click(); d.tutup(); } }
     };
     isi();
-  }
+  },
+  /* ---------- dipanggil Studio di dalam bingkai pratinjau ---------- */
+  pratinjau(data, pilih, media) {
+    this.edit = true; this.data = data; Media.mem = media; document.documentElement.classList.add('mode-edit');
+    this.gambar(); this.tandai(pilih);
+  },
+  tandai(id, gulir) { $$('[data-blok]').forEach(b => b.classList.toggle('terpilih', b.dataset.blok === id)); if (gulir) { const b = $(`[data-blok="${id}"]`); if (b) b.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }
 };
+window.Publik = Publik; window.Media = Media;
 document.addEventListener('click', e => {
+  if (Publik.edit) {
+    e.preventDefault(); e.stopPropagation();
+    const b = e.target.closest('[data-blok]'); if (b) { Publik.tandai(b.dataset.blok); window.parent.Studio.pilihDari(b.dataset.blok); }
+    return;
+  }
   if (e.target.closest('[data-cari]')) return Publik.cepat();
   if (e.target.closest('[data-ulang]')) { Publik.galat = ''; Publik.gambar(); return Publik.segarkan(true); }
   const s = e.target.closest('[data-saring]');
   if (s) { Publik.saring = s.dataset.saring; $$('[data-saring]').forEach(b => b.setAttribute('aria-pressed', b === s)); $('#kisi').innerHTML = Publik.daftar(); return; }
+  const g = e.target.closest('[data-besar]');
+  if (g && $('img', g).src) { const d = dialog({ judul: ($('figcaption', g) || {}).textContent || 'Foto', lebar: true, isi: '<img class="foto-besar" alt="">' }); $('.foto-besar', d.el).src = $('img', g).src; return; }
   const f = e.target.closest('[data-fav]');
   if (f) { const id = f.dataset.fav, x = Publik.favorit(); simpanLokal('shk_fav', x.includes(id) ? x.filter(i => i !== id) : x.concat(id)); $('#kisi').innerHTML = Publik.daftar(); }
+}, true);
+document.addEventListener('input', e => { if (Publik.edit && e.target.dataset.edit) window.parent.Studio.ketik(e.target.dataset.edit, e.target.innerText.replace(/\n$/, '')); });
+document.addEventListener('keydown', e => {
+  if (Publik.edit) { if (e.key === 'Enter' && e.target.dataset.edit && !e.target.dataset.multi) e.preventDefault(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !location.hash.startsWith('#/admin')) { e.preventDefault(); Publik.cepat(); }
 });
-document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !location.hash.startsWith('#/admin')) { e.preventDefault(); Publik.cepat(); } });
+document.addEventListener('paste', e => { if (Publik.edit && e.target.closest('[data-edit]')) { e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain')); } });

@@ -17,6 +17,11 @@ const IKON = {
   panah: 'M7 17 17 7M8 7h9v9', rumah: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z', tambah: 'M12 5v14M5 12h14', edit: 'M12 20h9M16.500 3.500a2.100 2.100 0 0 1 3 3L7 19l-4 1 1-4z',
   hapus: 'M3 6h18M8 6V4h8v2M19 6l-1 15H6L5 6', salin: 'M9 9h12v12H9zM5 15H3V3h12v2', tutup: 'M18 6 6 18M6 6l12 12', naik: 'M12 19V5M5 12l7-7 7 7', turun: 'M12 5v14M5 12l7 7 7-7'
 };
+Object.assign(IKON, {
+  megafon: 'M3 11v3l4 .5V20h3v-5l10 4V5L7 10.500zM20 10a2.500 2.500 0 0 1 0 5', lokasi: 'M12 22s7-7 7-12a7 7 0 1 0-14 0c0 5 7 12 7 12zM12 12.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z', telepon: 'M22 17v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3l2 5-2 2a14 14 0 0 0 6 6l2-2z',
+  surat: 'M3 5h18v14H3zM3 7l9 6 9-6', jam: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2', kecil: 'M4 4h16v16H4zM9 4v16M16 9l-3 3 3 3', hati: 'M12 20S3 14 3 8.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.500C21 14 12 20 12 20z', piala: 'M7 4h10v6a5 5 0 0 1-10 0zM7 6H3c0 3 1 5 4 5M17 6h4c0 3-1 5-4 5M12 15v4M8 21h8'
+});
+const IKON_PILIH = ['daun', 'medali', 'piala', 'orang', 'gedung', 'buku', 'grafik', 'perisai', 'hati', 'jam', 'lokasi', 'telepon', 'bintang', 'robot'];
 const ik = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${IKON[n] || IKON.kotak}"/></svg>`;
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = (s, r) => (r || document).querySelector(s);
@@ -58,6 +63,7 @@ document.addEventListener('error', e => {
 }, true);
 function toast(pesan, jenis) {
   const t = document.createElement('div'); t.className = jenis === 'bad' || jenis === 'error' ? 'bad' : jenis === 'warn' ? 'warn' : ''; t.textContent = pesan;
+  while ($('#toast').children.length > 2) $('#toast').firstChild.remove();
   $('#toast').appendChild(t); setTimeout(() => t.remove(), 4500);
 }
 function dialog({ judul, isi, kaki, lebar }) {
