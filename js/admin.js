@@ -3,6 +3,8 @@
 const MENU = [['ringkasan', 'Ringkasan', 'rumah'], ['aplikasi', 'Aplikasi', 'kotak'], ['studio', 'Perusahaan & Studio', 'cat'], ['ai', 'AI Agent', 'robot'], ['perbaikan', 'Perbaikan', 'alat'], ['keamanan', 'Keamanan', 'perisai'], ['laporan', 'Laporan', 'daftar']];
 const TEMA = [['hutan', 'Hijau Hutan', '#1B2E22'], ['biru', 'Biru Shakta', '#14233b'], ['indigo', 'Indigo Emas', '#211e4a'], ['cokelat', 'Cokelat Arsitektur', '#3f2e20']];
 const opsi = (daftar, pilih) => daftar.map(x => `<option value="${esc(x[0])}" ${String(x[0]) === String(pilih) ? 'selected' : ''}>${esc(x[1])}</option>`).join('');
+const STATUS = { Menunggu: ['Pending', 'tunggu'], Manual: ['Requires Administrator', 'link'] };
+const lencana = s => `<span class="badge ${s === 'OK' || s === 'Successfully Repaired' ? 'ok' : s === 'Failed' ? 'gagal' : 'tunggu'}">${esc(s)}</span>`;
 const bidang = f => Object.fromEntries(new FormData(f).entries());
 const kosong = (n, t) => `<tr><td colspan="${n}" class="redup" style="text-align:center;padding:24px">${esc(t)}</td></tr>`;
 
@@ -169,11 +171,13 @@ const Admin = {
     <div class="panel"><h3>Penyedia AI dan model</h3><div id="panelAi"></div></div>`;
   },
   h_perbaikan() {
-    const d = this.d, w = { Tinggi: 'gagal', Sedang: 'tunggu', Rendah: '' };
-    return `<div class="panel"><div class="baris">${this.pilihDb('dbPilih')}</div><div class="baris"><button class="btn utama" data-do="audit">Audit data</button><button class="btn" data-do="backup">Backup sekarang</button><button class="btn" data-do="rapikan">Rapikan judul tabel</button></div>
-    <p class="redup">Temuan dibuat dengan aturan tetap. Data hanya diubah setelah Anda menyetujui, dan nilai lamanya dicadangkan lebih dulu.</p></div>
+    const d = this.d, w = { Tinggi: 'gagal', Sedang: 'tunggu', Rendah: 'ok' };
+    return `<div class="panel"><div class="baris"><button class="btn utama" data-do="semua">${ik('alat')}PERBAIKI SEMUA ERROR</button><button class="btn utama" data-do="pulihkan">${ik('perisai')}PULIHKAN &amp; OPTIMALKAN SISTEM</button></div>
+    <p class="redup">Rekam struktur resmi saat database dalam keadaan benar. Formula, kolom, format, dan dropdown hanya dipulihkan dari rekaman itu.</p><div id="progres" class="baris" role="status"></div></div>
+    <div class="panel"><div class="baris">${this.pilihDb('dbPilih')}<button class="btn" data-do="rekam">Rekam struktur resmi</button></div><div class="baris"><button class="btn utama" data-do="audit">Audit data</button><button class="btn" data-do="backup">Backup sekarang</button><button class="btn" data-do="rapikan">Rapikan judul tabel</button></div>
+    <p class="redup">Temuan dibuat dengan aturan tetap. Nilai yang sudah ada hanya diubah setelah Anda menyetujui, dan dicadangkan lebih dulu.</p></div>
     <div class="panel"><h3>Temuan (${d.antrean.length})</h3><div class="gulir"><table><thead><tr><th><input type="checkbox" id="semua" aria-label="Pilih semua"></th><th>Aplikasi · lokasi</th><th>Jenis</th><th>Nilai lama</th><th>Usulan</th><th>Risiko</th></tr></thead><tbody>
-    ${d.antrean.map(x => `<tr><td>${x.status === 'Menunggu' ? `<input type="checkbox" data-temuan="${esc(x.id)}" aria-label="Pilih">` : '<span class="badge">Manual</span>'}</td><td>${esc(this.namaApp(x.id_aplikasi))}<br><span class="redup">${esc(x.lokasi)}</span></td><td>${esc(x.jenis)}</td><td style="white-space:pre-wrap">${esc(x.nilai_lama)}</td><td>${esc(x.usulan)}</td><td><span class="badge ${w[x.risiko] || ''}">${esc(x.risiko)}</span></td></tr>`).join('') || kosong(6, 'Belum ada temuan. Tekan "Audit data".')}</tbody></table></div>
+    ${d.antrean.map(x => `<tr><td>${x.status === 'Menunggu' ? `<input type="checkbox" data-temuan="${esc(x.id)}" aria-label="Pilih">` : ''}<br><span class="badge ${(STATUS[x.status] || [])[1] || ''}">${esc((STATUS[x.status] || [x.status])[0])}</span></td><td>${esc(this.namaApp(x.id_aplikasi))}<br><span class="redup">${esc(x.lokasi)}</span></td><td>${esc(x.jenis)}</td><td style="white-space:pre-wrap">${esc(x.nilai_lama)}</td><td>${esc(x.usulan)}</td><td><span class="badge ${w[x.risiko] || ''}">${esc(x.risiko)}</span></td></tr>`).join('') || kosong(6, 'Belum ada temuan. Tekan "Audit data".')}</tbody></table></div>
     <div class="baris"><button class="btn utama" data-do="setujui">Setujui dan perbaiki</button><button class="btn" data-do="tolak">Tolak</button></div></div>
     <div class="panel"><h3>Backup dan rollback</h3><div class="gulir"><table><thead><tr><th>Waktu</th><th>Sumber</th><th>Status</th><th></th></tr></thead><tbody>
     ${d.backup.map(b => `<tr><td>${tgl(b.waktu)}</td><td>${esc(b.sumber)}</td><td><span class="badge ${b.status === 'Bisa dibatalkan' ? 'ok' : ''}">${esc(b.status)}</span></td><td><div class="baris"><a class="btn kecil" target="_blank" rel="noopener" href="https://drive.google.com/file/d/${encodeURIComponent(b.id_berkas_drive)}/view">Berkas</a>${b.status === 'Bisa dibatalkan' ? `<button class="btn kecil bahaya" data-do="rollback" data-id="${esc(b.id)}">Rollback</button>` : ''}</div></td></tr>`).join('') || kosong(4, 'Belum ada backup.')}</tbody></table></div></div>`;
@@ -205,6 +209,9 @@ const Admin = {
       else if (nama === 'backup') await this.aksi('backup', { id: db() }, { lama: true });
       else if (nama === 'audit') await this.aksi('audit', { id: db() }, { lama: true });
       else if (nama === 'rapikan') { if (!db()) toast('Pilih satu aplikasi dulu.', 'warn'); else await this.aksi('rapikan', { id: db() }, { lama: true }); }
+      else if (nama === 'rekam') { if (await tanya('Rekam kondisi database saat ini sebagai struktur yang benar? Data tidak diubah.', 'Rekam')) await this.aksi('struktur.rekam', { id: db() }, { lama: true }); }
+      else if (nama === 'semua') { if (await tanya('Semua database diperiksa ulang. Yang aman (formula, format, dropdown, kolom yang hilang) langsung dijalankan setelah salinan dibuat. Perubahan pada nilai yang sudah ada tetap menunggu persetujuan Anda.', 'Perbaiki semua')) await this.proses('perbaiki.semua'); }
+      else if (nama === 'pulihkan') await this.proses('pulihkan');
       else if (nama === 'patroli') await this.aksi('patroli', {}, { lama: true });
       else if (nama === 'pantau') { toast('AI sedang bekerja, bisa beberapa menit.'); await this.aksi('agen.pantau', {}, { lama: true }); }
       else if (nama === 'setujui' || nama === 'tolak') {
@@ -222,6 +229,27 @@ const Admin = {
         unduh('laporan-shakta.csv', '\ufeff' + rows.map(r => r.map(aman).join(',')).join('\r\n'), 'text/csv');
       }
     } finally { if (tombol && tombol.isConnected) tombol.disabled = false; }
+  },
+  /* proses panjang: status dibaca berkala selama server bekerja */
+  async proses(nama) {
+    let jalan = true;
+    const pantau = async () => {
+      while (jalan) {
+        await new Promise(r => setTimeout(r, 3000));
+        const r = jalan && await api('progres', {}, { diam: true }), el = $('#progres');
+        if (jalan && r && r.success && r.data && el) el.innerHTML = `${lencana(r.data.fase)} <span>${esc(r.data.info)}</span>`;
+      }
+    };
+    $('#progres').innerHTML = lencana('Analyzing'); pantau();
+    const r = await this.aksi(nama, {}, { lama: true }); jalan = false;
+    if (r.success) this.laporan(r.data);
+  },
+  laporan(x) {
+    const l = x.laporan, angka = [['ditemukan', 'Total error ditemukan'], ['diperbaiki', 'Total diperbaiki'], ['belum', 'Belum diperbaiki'], ['fungsi', 'Fungsi dipulihkan'], ['formula', 'Formula diperbaiki'], ['kolom', 'Kolom dipulihkan'], ['baris', 'Baris/kotak diperbaiki'], ['ujiLulus', 'Pengujian berhasil'], ['ujiGagal', 'Pengujian gagal']];
+    dialog({ judul: 'Laporan hasil', lebar: true, isi: `<div class="panel" style="border:0;padding:0"><div>${lencana(x.status)}</div><div class="metrik-baris">${angka.map(a => `<div class="metrik"><b>${l[a[0]] + (a[0] === 'ujiGagal' ? l.gagal : 0)}</b><span>${a[1]}</span></div>`).join('')}</div>
+      ${x.konfirmasi ? `<p>${x.konfirmasi} perubahan berisiko menunggu persetujuan Anda di daftar Temuan. Centang, lalu tekan "Setujui dan perbaiki".</p>` : ''}
+      ${x.tanpaStruktur && x.tanpaStruktur.length ? `<p>Struktur resmi belum direkam: ${esc(x.tanpaStruktur.join(', '))}. Formula, kolom, format, dan dropdown database itu belum diperiksa.</p>` : ''}
+      ${x.hasil ? `<div class="gulir"><table><thead><tr><th>Pemeriksaan</th><th>Status</th><th>Keterangan</th></tr></thead><tbody>${x.hasil.map(h => `<tr><td>${esc(h.nama)}</td><td>${lencana(h.status)}</td><td>${esc(h.ket)}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`, kaki: '<button class="btn utama" data-x>Tutup</button>' });
   },
   pratinjau(v) {
     const lama = Publik.data, apps = this.d.aplikasi.filter(a => a.tampil === 'ya');

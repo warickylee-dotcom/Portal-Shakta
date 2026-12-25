@@ -34,7 +34,7 @@ const Publik = {
     const d = this.data, el = $('#app');
     const nav = `<header class="nav"><div class="wrap"><a class="merek" href="#/"><span class="pelat"><img src="assets/logo-shakta.png" alt="Shakta Group"></span><span class="nama-merek">Shakta Group</span></a>
       <nav class="menu"><a href="#aplikasi">Aplikasi</a><a href="#perusahaan">Perusahaan</a><a href="#tentang">Tentang</a></nav>
-      <div class="baris" style="flex-wrap:nowrap"><button class="btn cari" data-cari aria-label="Cari aplikasi">${ik('cari')}<span>Cari aplikasi…</span><kbd>Ctrl+K</kbd></button><a class="btn utama" href="#/admin">${ik('perisai')}Admin</a></div></div></header>`;
+      <div class="baris" style="flex-wrap:nowrap"><button class="btn cari" data-cari aria-label="Cari aplikasi">${ik('cari')}<span>Cari aplikasi…</span></button><a class="btn utama" href="#/admin">${ik('perisai')}Admin</a></div></div></header>`;
     if (!d) {
       el.innerHTML = nav + `<main class="wrap" style="padding-top:40px">${this.galat ? `<div class="kosong">${esc(this.galat)}<br><br><button class="btn utama" data-ulang>Coba lagi</button></div>` : '<div class="grid">' + '<div class="kerangka"></div>'.repeat(3) + '</div>'}</main>`;
       return;
