@@ -1,13 +1,14 @@
 'use strict';
 /* publik.js — landing page. Tampil dari salinan tersimpan lebih dulu, lalu disegarkan diam-diam. */
 const Publik = {
-  data: bacaLokal('shk_publik', null), saring: '', galat: '', diminta: 0, edit: false, hidup: false,
+  data: bacaLokal('shk_publik', null), galat: '', diminta: 0, edit: false, hidup: false,
   async segarkan(paksa) {
     if (this.edit || (!paksa && Date.now() - this.diminta < 30000)) return;
     this.diminta = Date.now();
-    const r = await api('publik', {}, { diam: !!this.data });
-    if (r.success) {
-      const beda = JSON.stringify(r.data) !== JSON.stringify(this.data);
+    const r = await api('publik', { versi: this.data && this.data.versi }, { diam: !!this.data });
+    if (r.success && r.data.sama) this.galat = '';
+    else if (r.success) {
+      const tanpaVersi = x => JSON.stringify(Object.assign({}, x, { versi: 0 })), beda = !this.data || tanpaVersi(r.data) !== tanpaVersi(this.data);
       this.data = r.data; this.galat = ''; simpanLokal('shk_publik', r.data);
       if (beda && !location.hash.startsWith('#/admin')) this.gambar();
     } else { this.galat = r.message; this.diminta = 0; if (!this.data && !location.hash.startsWith('#/admin')) this.gambar(); }
@@ -26,9 +27,8 @@ const Publik = {
   },
   daftar() {
     const fav = this.favorit();
-    const apps = this.data.aplikasi.filter(a => !this.saring || a.id_perusahaan === this.saring)
-      .map((a, i) => [a, i]).sort((x, y) => fav.includes(y[0].id) - fav.includes(x[0].id) || x[1] - y[1]).map(x => x[0]);
-    return apps.map(a => this.kartu(a)).join('') || '<div class="kosong">Belum ada aplikasi di pilihan ini.</div>';
+    const apps = this.data.aplikasi.map((a, i) => [a, i]).sort((x, y) => fav.includes(y[0].id) - fav.includes(x[0].id) || x[1] - y[1]).map(x => x[0]);
+    return apps.map(a => this.kartu(a)).join('') || '<div class="kosong">Belum ada aplikasi.</div>';
   },
   gambar() {
     const d = this.data, el = $('#app'), y = window.scrollY;
@@ -94,8 +94,6 @@ document.addEventListener('click', e => {
   }
   if (e.target.closest('[data-cari]')) return Publik.cepat();
   if (e.target.closest('[data-ulang]')) { Publik.galat = ''; Publik.gambar(); return Publik.segarkan(true); }
-  const s = e.target.closest('[data-saring]');
-  if (s) { Publik.saring = s.dataset.saring; $$('[data-saring]').forEach(b => b.setAttribute('aria-pressed', b === s)); $('#kisi').innerHTML = Publik.daftar(); return; }
   const g = e.target.closest('[data-besar]');
   if (g && $('img', g).src) { const d = dialog({ judul: ($('figcaption', g) || {}).textContent || 'Foto', lebar: true, isi: '<img class="foto-besar" alt="">' }); $('.foto-besar', d.el).src = $('img', g).src; return; }
   const f = e.target.closest('[data-fav]');

@@ -38,17 +38,23 @@ const Admin = {
     this.memuat = true;
     // muat ulang halaman: tampilkan salinan sesi ini dulu, lalu segarkan diam-diam
     let salinan = null; try { salinan = JSON.parse(sessionStorage.getItem('shk_admin')); } catch (e) { }
-    if (salinan) { this.d = salinan; this.gambar(); const r = await api('admin.data', {}, { diam: true }); this.memuat = false; if (r.success) { this.terima(r.data); this.segarkanLayar(); } return; }
+    if (salinan) { this.d = salinan; this.gambar(); await this.segarkanData(); this.memuat = false; return; }
     $('#app').innerHTML = '<div class="masuk"><div class="kerangka" style="width:min(420px,100%)"></div></div>';
     const r = await api('admin.data');
     this.memuat = false;
     if (r.success) { this.terima(r.data); if (location.hash.startsWith('#/admin')) this.gambar(); }
     else if (r.code !== 'SESI') $('#app').innerHTML = `<div class="masuk"><div class="kosong">${esc(r.message)}<br><br><button class="btn utama" data-do="muatUlang">Coba lagi</button></div></div>`;
   },
-  terima(d) { this.d = d; try { sessionStorage.setItem('shk_admin', JSON.stringify(d)); } catch (e) { try { sessionStorage.removeItem('shk_admin'); } catch (x) { } } },
+  terima(d) {
+    // logo yang tidak dikirim ulang diambil dari salinan yang sudah ada
+    if (this.d) ['perusahaan', 'klien'].forEach(k => (d[k] || []).forEach(p => { if (p.logo === '~') p.logo = ((this.d[k] || []).find(x => x.id === p.id) || {}).logo || ''; }));
+    this.d = d; this.ingat();
+  },
+  ingat() { const d = this.d; try { sessionStorage.setItem('shk_admin', JSON.stringify(d)); } catch (e) { try { sessionStorage.removeItem('shk_admin'); } catch (x) { } } },
+  async segarkanData() { await this.antre; const r = await api('admin.data', { _tanpaLogo: true }, { diam: true }); if (r.success && !this.menunggu && this.d) { this.terima(r.data); this.segarkanLayar(); } return r; },
   lupakan() { Sesi.token = ''; this.d = null; Studio.m = null; try { sessionStorage.removeItem('shk_admin'); } catch (e) { } },
   /* data baru dari latar tidak boleh mengganggu yang sedang diketik */
-  segarkanLayar() { const a = document.activeElement; if ($('#lapis').children.length || this.menu === 'studio' || (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) return; this.gambar(); },
+  segarkanLayar(idBaru) { const a = document.activeElement; if ($('#lapis').children.length || (this.menu === 'studio' && !(idBaru && Studio.ruang === 'logo')) || (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) return; this.gambar(); },
   sesiHabis() { if (!Sesi.token) return; this.lupakan(); toast('Sesi berakhir. Silakan masuk lagi.', 'warn'); if (location.hash.startsWith('#/admin')) this.layarMasuk(); },
   bingkaiMasuk(judul, ket, isi) {
     $('#app').innerHTML = `<div class="masuk"><form data-form="${judul[0]}" novalidate><span class="pelat"><img src="assets/logo-shakta.png" alt="Shakta Group"></span><h1>${esc(judul[1])}</h1><p class="redup" style="text-align:center">${esc(ket)}</p>${isi}<p class="galat" role="alert"></p><a href="#/" class="redup" style="text-align:center;font-size:13px">← Kembali ke Portal Utama</a></form></div>`;
@@ -83,8 +89,40 @@ const Admin = {
   },
 
   /* ---------- satu pintu aksi: respons membawa data terbaru ---------- */
+  /* Simpan cepat: layar berubah seketika, pengiriman berjalan di latar berurutan. Bila gagal, data dikembalikan sesuai server. */
+  antre: Promise.resolve(), menunggu: 0, peta: {},
+  cepat(nama, data, ubah, o) {
+    o = o || {}; ubah(this.d); this.menunggu++; this.tandaSimpan();
+    if (!o.tanpaGambar) this.gambar();
+    const kerja = this.antre.then(async () => {
+      const kirim = Object.assign({}, data, { _ringkas: true });
+      ['id', 'id_perusahaan'].forEach(k => { if (this.peta[kirim[k]]) kirim[k] = this.peta[kirim[k]]; });
+      if (kirim.ids) kirim.ids = kirim.ids.map(i => this.peta[i] || i);
+      const r = await api(nama, kirim, { diam: true });
+      this.menunggu--; this.tandaSimpan();
+      if (!this.d) return r;
+      if (r.success) {
+        if (o.sementara && r.data && r.data.id) { this.peta[o.sementara] = r.data.id; ['aplikasi', 'perusahaan', 'klien'].forEach(k => (this.d[k] || []).forEach(x => { if (x.id === o.sementara) x.id = r.data.id; if (x.id_perusahaan === o.sementara) x.id_perusahaan = r.data.id; })); this.segarkanLayar(true); }
+        if (o.pesan) toast(o.pesan);
+        if (o.lalu) o.lalu(r);
+        if (!this.menunggu) { this.ingat(); Publik.diminta = 0; Publik.segarkan(true); }
+      } else {
+        toast('Gagal menyimpan: ' + r.message, 'bad');
+        const x = await api('admin.data', {}, { diam: true }); if (x.success && this.d) { this.terima(x.data); this.gambar(); }
+        if (o.gagal && this.d) o.gagal(r);
+      }
+      return r;
+    });
+    this.antre = kerja.catch(() => { }); return kerja;
+  },
+  tandaSimpan() {
+    let s = $('#simpan'); if (!this.menunggu) { if (s) s.remove(); return; }
+    if (!s) { s = document.createElement('div'); s.id = 'simpan'; s.setAttribute('role', 'status'); document.body.appendChild(s); }
+    s.innerHTML = `<i class="putaran"></i>Menyimpan${this.menunggu > 1 ? ' ' + this.menunggu + ' perubahan' : ''}…`;
+  },
   async aksi(nama, data, o) {
-    const r = await api(nama, data, o);
+    await this.antre;
+    const r = await api(nama, Object.assign({ _tanpaLogo: true }, data), o);
     if (r.admin) { this.terima(r.admin); this.gambar(); Publik.diminta = 0; Publik.segarkan(true); }
     if (r.message) toast(r.message, r.success ? 'ok' : 'bad');
     return r;
@@ -124,8 +162,9 @@ const Admin = {
     const tb = $('#tbApp'); let asal = null;
     tb.ondragstart = e => { asal = e.target.closest('tr'); asal.classList.add('seret'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', asal.dataset.id); };
     tb.ondragover = e => { e.preventDefault(); const t = e.target.closest('tr'); if (t && asal && t !== asal) tb.insertBefore(asal, t.rowIndex > asal.rowIndex ? t.nextSibling : t); };
-    tb.ondragend = () => { if (!asal) return; asal.classList.remove('seret'); asal = null; const ids = $$('tr[data-id]', tb).map(r => r.dataset.id); if (ids.join() !== this.d.aplikasi.map(a => a.id).join()) this.aksi('app.urut', { ids }); };
+    tb.ondragend = () => { if (!asal) return; asal.classList.remove('seret'); asal = null; const ids = $$('tr[data-id]', tb).map(r => r.dataset.id); if (ids.join() !== this.d.aplikasi.map(a => a.id).join()) this.urutkan(ids); };
   },
+  urutkan(ids) { this.cepat('app.urut', { ids }, d => { d.aplikasi.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); }); },
   editorApp(a) {
     const d = this.d, v = Object.assign({ nama: '', deskripsi: '', divisi: '', id_perusahaan: '', url: '', ikon: 'kotak', warna: '#E5C391', tampil: 'ya', ai_aktif: 'tidak', id_spreadsheet: '', cakupan_tab: 'SEMUA', kolom_hasil_ai: 'AUTO', instruksi_ai: '' }, a);
     const dg = dialog({ judul: v.id ? 'Edit aplikasi' : 'Tambah aplikasi', lebar: true, isi: `<form class="panel" style="border:0;padding:0" id="fApp"><div id="pratinjau"></div>
@@ -147,7 +186,14 @@ const Admin = {
       h.innerHTML = r.success ? r.data.map(x => `<button type="button" class="btn kecil" data-sid="${esc(x.id)}">${esc(x.nama)}</button>`).join('') || 'Tidak ditemukan.' : esc(r.message);
       h.onclick = e => { const b = e.target.closest('[data-sid]'); if (b) { f.id_spreadsheet.value = b.dataset.sid; f.ai_aktif.value = 'ya'; h.textContent = 'Terpilih: ' + b.textContent; } };
     };
-    $('#bSimpan', dg.el).onclick = async e => { const b = e.currentTarget; b.disabled = true; const r = await this.aksi('app.simpan', Object.assign(bidang(f), { id: v.id })); if (!r.success) { b.disabled = false; return; } dg.tutup(); if (r.data && r.data.periksa) this.periksaBaru(r.data.id); };
+    $('#bSimpan', dg.el).onclick = () => {
+      const x = bidang(f); if (!x.nama.trim()) return toast('Nama aplikasi wajib diisi.', 'bad'); if (!/https:\/\/\S+/.test(x.url)) return toast('Alamat aplikasi harus diawali https://', 'bad');
+      const id = v.id || 'baru-' + Math.random().toString(36).slice(2), rec = Object.assign({}, x, { id, ai_aktif: x.id_spreadsheet ? x.ai_aktif : 'tidak' });
+      dg.tutup();
+      this.cepat('app.simpan', Object.assign({}, x, { id: v.id || '' }), d => { const i = d.aplikasi.findIndex(a => a.id === id); if (i < 0) d.aplikasi.push(rec); else Object.assign(d.aplikasi[i], rec); },
+        { sementara: v.id ? '' : id, pesan: x.nama + ' tersimpan.', gagal: () => this.editorApp(Object.assign({}, rec, { id: v.id || '' })),
+          lalu: r => { const a = this.app(r.data.id); if (a) { Object.assign(a, r.data.rec); this.segarkanLayar(); } if (r.data.periksa) this.periksaBaru(r.data.id); } });
+    };
   },
 
   h_studio() { return Studio.html(); },
@@ -163,7 +209,14 @@ const Admin = {
       if (!/^image\/(png|jpeg)$/.test(x.type)) return toast('Hanya PNG atau JPEG.', 'bad');
       try { logo = await kecilkan(x); lihat(); } catch (err) { toast(err.message, 'bad'); }
     };
-    $('#bSimpan', dg.el).onclick = async () => { const r = await this.aksi(klien ? 'klien.simpan' : 'per.simpan', Object.assign(bidang($('#fPer', dg.el)), { id: v.id, logo })); if (r.success) dg.tutup(); };
+    $('#bSimpan', dg.el).onclick = () => {
+      const x = bidang($('#fPer', dg.el)), k = klien ? 'klien' : 'perusahaan'; if (!x.nama.trim()) return toast('Nama wajib diisi.', 'bad');
+      const id = v.id || 'baru-' + Math.random().toString(36).slice(2), rec = Object.assign({}, x, { id, logo }), kirim = Object.assign({}, x, { id: v.id || '' });
+      if (!v.id || logo !== p.logo) kirim.logo = logo;                 // logo lama tidak perlu dikirim ulang
+      dg.tutup();
+      this.cepat(klien ? 'klien.simpan' : 'per.simpan', kirim, d => { d[k] = (d[k] || []).filter(q => q.id !== id).concat(rec).sort((a, b) => a.urutan - b.urutan); },
+        { sementara: v.id ? '' : id, pesan: x.nama + ' tersimpan.', gagal: () => this.editorPer(Object.assign({}, rec, { id: v.id || '' }), klien) });
+    };
   },
 
   h_ai() {
@@ -205,15 +258,15 @@ const Admin = {
       else if (nama === 'ciut') { const c = $('.admin').classList.toggle('ciut'); simpanLokal('shk_ciut', c); }
       else if (nama === 'klienBaru') this.editorPer({}, true);
       else if (nama === 'klienUbah') this.editorPer((d.klien || []).find(p => p.id === id), true);
-      else if (nama === 'klienHapus') { if (await tanya('Hapus klien ini?', 'Hapus', true)) await this.aksi('klien.hapus', { id }); }
+      else if (nama === 'klienHapus') { if (await tanya('Hapus klien ini?', 'Hapus', true)) this.cepat('klien.hapus', { id }, x => { x.klien = x.klien.filter(a => a.id !== id); }, { pesan: 'Klien dihapus.' }); }
       else if (nama === 'akun') this.editorAkun();
       else if (nama === 'appBaru') this.editorApp({});
       else if (nama === 'appUbah') this.editorApp(this.app(id));
       else if (nama === 'appGanda') { const a = this.app(id); this.editorApp(Object.assign({}, a, { id: '', nama: a.nama + ' (salinan)', tampil: 'tidak' })); }
-      else if (nama === 'appHapus') { if (await tanya(`Hapus <b>${esc(this.namaApp(id))}</b> dari portal? Data di aplikasi itu tidak disentuh.`, 'Hapus', true)) await this.aksi('app.hapus', { id }); }
+      else if (nama === 'appHapus') { if (await tanya(`Hapus <b>${esc(this.namaApp(id))}</b> dari portal? Data di aplikasi itu tidak disentuh.`, 'Hapus', true)) this.cepat('app.hapus', { id }, x => { x.aplikasi = x.aplikasi.filter(a => a.id !== id); }, { pesan: 'Aplikasi dihapus dari portal.' }); }
       else if (nama === 'perBaru') this.editorPer({});
       else if (nama === 'perUbah') this.editorPer(d.perusahaan.find(p => p.id === id));
-      else if (nama === 'perHapus') { if (await tanya(`Hapus <b>${esc(this.namaPer(id))}</b>?`, 'Hapus', true)) await this.aksi('per.hapus', { id }); }
+      else if (nama === 'perHapus') { if (d.aplikasi.some(a => a.id_perusahaan === id)) toast('Masih dipakai aplikasi. Pindahkan aplikasinya dulu.', 'bad'); else if (await tanya(`Hapus <b>${esc(this.namaPer(id))}</b>?`, 'Hapus', true)) this.cepat('per.hapus', { id }, x => { x.perusahaan = x.perusahaan.filter(a => a.id !== id); }, { pesan: 'Perusahaan dihapus.' }); }
       else if (nama === 'backup') await this.tugas('Backup', 'backup', punyaDb(db()));
       else if (nama === 'audit') await this.tugas('Audit data', 'audit', punyaDb(db()));
       else if (nama === 'rapikan') { if (!db()) toast('Pilih satu aplikasi dulu.', 'warn'); else await this.aksi('rapikan', { id: db() }, { lama: true }); }
@@ -275,7 +328,7 @@ const Admin = {
       }
       b.className = r.success && !(r.data && r.data.pesan) ? 'beres' : 'gagal'; $('small', b).textContent = total && !r.data.pesan ? total + ' baris diperiksa.' : r.message; return r;
     }));
-    const baru = await api('admin.data', {}, { diam: true }); if (baru.success) { this.terima(baru.data); this.segarkanLayar(); }
+    await this.segarkanData();
     setTimeout(() => k.remove(), hasil.every(r => r.success) ? 9000 : 25000); k.onclick = () => k.remove();
     return hasil;
   },
@@ -309,12 +362,15 @@ window.Admin = Admin;
 /* Logo diperkecil di browser sampai muat dalam satu sel Sheets. */
 async function kecilkan(file) {
   const gbr = await createImageBitmap(file);
-  for (const sisi of [360, 300, 240, 180, 120]) {
+  // logo tampil paling besar 48 piksel: 240 piksel sudah tajam, dan berkas kecil jauh lebih cepat disimpan
+  let tipe = 'image/jpeg';
+  if (file.type === 'image/png') { const c = document.createElement('canvas'); c.width = c.height = 40; const x = c.getContext('2d'); x.drawImage(gbr, 0, 0, 40, 40); if (x.getImageData(0, 0, 40, 40).data.some((n, i) => i % 4 === 3 && n < 250)) tipe = 'image/png'; }
+  for (const [sisi, batas] of [[240, 24000], [200, 24000], [160, 30000], [120, 48000], [80, 48000]]) {
     const s = Math.min(1, sisi / Math.max(gbr.width, gbr.height)), c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(gbr.width * s)); c.height = Math.max(1, Math.round(gbr.height * s));
     c.getContext('2d').drawImage(gbr, 0, 0, c.width, c.height);
-    const u = c.toDataURL(file.type, .85);
-    if (u.length < 48000) return u;
+    const u = c.toDataURL(tipe, .85);
+    if (u.length < batas) return u;
   }
   throw new Error('Logo terlalu besar. Gunakan gambar yang lebih sederhana.');
 }
@@ -335,9 +391,9 @@ document.addEventListener('change', e => {
     const ada = $$('input', k).map(x => x.value), usul = ['07:00', '15:00', '12:00', '18:00', '09:00', '20:00', '10:30', '13:30', '16:30', '06:00', '22:00', '00:30'].filter(x => !ada.includes(x));
     while (k.children.length < n) { const x = document.createElement('input'); x.type = 'time'; x.name = 'jam'; x.required = true; x.value = usul.shift(); x.style.width = '150px'; k.appendChild(x); }
   }
-  else if (el.dataset.tampil) Admin.aksi('app.tampil', { id: el.dataset.tampil, tampil: el.checked ? 'ya' : 'tidak' });
-  else if (el.dataset.posisi) { const ids = Admin.d.aplikasi.map(a => a.id).filter(i => i !== el.dataset.posisi); ids.splice(Math.max(0, (+el.value || 1) - 1), 0, el.dataset.posisi); Admin.aksi('app.urut', { ids }); }
-  else if (el.id === 'kolom') Admin.aksi('tampilan.simpan', { nilai: { kolom: el.value }, terbitkan: false }).then(r => { Studio.m = null; return r.success && toast('Tekan "Terbitkan" di Studio agar pengunjung melihatnya.', 'warn'); });
+  else if (el.dataset.tampil) { const id = el.dataset.tampil, tampil = el.checked ? 'ya' : 'tidak'; Admin.cepat('app.tampil', { id, tampil }, d => { d.aplikasi.find(a => a.id === id).tampil = tampil; }, { tanpaGambar: true }); }
+  else if (el.dataset.posisi) { const ids = Admin.d.aplikasi.map(a => a.id).filter(i => i !== el.dataset.posisi); ids.splice(Math.max(0, (+el.value || 1) - 1), 0, el.dataset.posisi); Admin.urutkan(ids); }
+  else if (el.id === 'kolom') { const v = el.value; if (Studio.m) Studio.m.kolom = v; Admin.cepat('tampilan.simpan', { nilai: { kolom: v }, terbitkan: false }, d => { d.draf.kolom = v; }, { tanpaGambar: true, lalu: () => toast('Tekan "Terbitkan" di Studio agar pengunjung melihatnya.', 'warn') }); }
   else if (el.id === 'semua') $$('[data-temuan]').forEach(c => c.checked = el.checked);
 });
 document.addEventListener('input', e => {
@@ -369,6 +425,7 @@ function arahkan() {
   Publik.gambar(); Publik.segarkan(); window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', arahkan);
+window.addEventListener('beforeunload', e => { if (Admin.menunggu || Studio.kotor) e.preventDefault(); });
 if (location.hash && !location.hash.startsWith('#/')) history.replaceState(null, '', location.pathname);
 arahkan();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => { });

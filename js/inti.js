@@ -32,6 +32,15 @@ const amanWarna = w => (/^#[0-9a-f]{6}$/i.test(w || '') ? w : '#E5C391');
 const tgl = s => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }) + ' WIB'; };
 const simpanLokal = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
 const bacaLokal = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
+/* Ukuran tampilan dikunci: tata letak laptop selalu selebar 1600 unit, seperti contoh Owner, berapa pun zoom browser. Ponsel dan tablet tidak terpengaruh. */
+const KUNCI_LEBAR = 1600;
+let Z = 1;
+function kunciUkuran() {
+  const w = window.innerWidth, sentuh = matchMedia('(hover: none) and (pointer: coarse)').matches;
+  Z = w >= 1000 && !sentuh ? Math.min(2, Math.max(.72, w / KUNCI_LEBAR)) : 1;
+  document.documentElement.style.zoom = Z === 1 ? '' : Z; document.documentElement.style.setProperty('--z', Z);
+}
+kunciUkuran(); window.addEventListener('resize', kunciUkuran);
 const Sesi = {
   get token() { try { return sessionStorage.getItem('shk_token') || ''; } catch (e) { return this._t || ''; } },
   set token(v) { this._t = v; try { v ? sessionStorage.setItem('shk_token', v) : sessionStorage.removeItem('shk_token'); } catch (e) { } }

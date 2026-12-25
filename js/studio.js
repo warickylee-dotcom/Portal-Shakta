@@ -129,7 +129,7 @@ const Studio = {
   },
   ukur() {
     const l = $('.st-layar'), f = $('#stFrame'); if (!l || !f) return;
-    const w = this.layar === 'hp' ? 390 : 1280, s = Math.min(1, l.clientWidth / w), t = Math.max(420, window.innerHeight - 230);
+    const w = this.layar === 'hp' ? 390 : 1280, s = Math.min(1, l.clientWidth / w), t = Math.max(420, window.innerHeight / Z - 230);
     f.style.width = w + 'px'; f.style.height = t / s + 'px'; f.style.transform = `scale(${s})`; f.style.marginLeft = Math.max(0, (l.clientWidth - w * s) / 2) + 'px'; l.style.height = t + 'px';
   },
   kirim() {
@@ -189,11 +189,9 @@ const Studio = {
   async simpan(terbit) {
     const r0 = this.ruang, nilai = {}; this.KUNCI[r0].forEach(k => { nilai[k] = this.m[k]; });
     if (r0 === 'landing') { nilai.blok = JSON.stringify(this.blok.landing); nilai.pengumuman = JSON.stringify(this.umum.filter(u => u.teks)); } else nilai.adm_blok = JSON.stringify(this.blok.admin);
-    const r = await api('tampilan.simpan', { nilai, terbitkan: terbit });
-    toast(r.message, r.success ? 'ok' : 'bad'); if (!r.success) return;
-    Admin.terima(r.admin); this.tandaKotor(false);
-    if (r0 === 'admin' && terbit) Admin.gambar();
-    Publik.diminta = 0; Publik.segarkan(true);
+    this.tandaKotor(false);
+    Admin.cepat('tampilan.simpan', { nilai, terbitkan: terbit }, d => { Object.assign(d.draf, nilai); if (terbit) Object.assign(d.terbit, nilai); },
+      { tanpaGambar: !(r0 === 'admin' && terbit), pesan: terbit ? 'Tampilan diterbitkan.' : 'Draf disimpan.', gagal: () => this.tandaKotor(true) });
   }
 };
 window.Studio = Studio;

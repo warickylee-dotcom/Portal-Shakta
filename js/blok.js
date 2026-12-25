@@ -84,7 +84,7 @@ const BLOK = {
   hero: { nama: 'Pembuka', tunggal: 1, awal: { label: 'Portal Operasional Terpadu v3.0', tombol: 'Lihat Aplikasi' },
     kolom: [['@judul', 'Judul besar'], ['@subjudul', 'Kalimat pembuka', 'panjang'], ['label', 'Label kecil'], ['tombol', 'Tulisan tombol'], ['foto', 'Gambar (mengganti lingkaran)', 'foto']],
     html(b, c) {
-      const orbit = c.d.aplikasi.slice(0, 3).map((a, i) => `<span class="lbl" style="${['right:-6px;top:8px', 'left:-24px;bottom:92px', 'right:-6px;bottom:22px'][i]};animation-delay:${i}s"><i style="background:${amanWarna(a.warna)}"></i><span>${esc(a.nama)}</span></span>`).join('');
+      const orbit = c.d.aplikasi.slice(0, 3).map((a, i) => `<span class="lbl" style="${['right:-6px;top:8px', 'left:-76px;bottom:88px', 'right:-6px;bottom:22px'][i]};animation-delay:${i}s"><i style="background:${amanWarna(a.warna)}"></i><span>${esc(a.nama)}</span></span>`).join('');
       return bagian(b, `<div class="daun"></div><div class="wrap"><div class="hero-teks"><span class="tag">${ik('daun')}${teksB(b, 'label', 'span', c)}</span>${teksT('judul', 'h1', c)}${teksT('subjudul', 'p', c)}<a class="btn utama" href="#aplikasi">${teksB(b, 'tombol', 'span', c)} ${ik('turun')}</a></div>
         ${b.foto ? `<div class="hero-foto">${gambarMedia(b.foto, c.t.judul)}</div>` : `<div class="orbit" aria-hidden="true"><div class="putar"><i class="titik" style="left:62%;top:-1%;background:var(--cream)"></i><i class="titik" style="left:40%;bottom:-1%;background:#60A5FA"></i></div><div class="cincin" style="inset:44px"></div><div class="cincin" style="inset:84px"></div><div class="inti">${ik('daun')}</div>${orbit}</div>`}</div>`, 'hero');
     } },
@@ -92,10 +92,9 @@ const BLOK = {
     html(b, c) { const p = c.d.perusahaan.filter(x => x.tampil === 'ya'); return p.length ? bagian(b, jalan(p.map(pelatLogo), c.t.kecepatan), 'strip', 'perusahaan') : ''; } },
   klien: { nama: 'Logo klien berjalan', tunggal: 1, awal: { judul: 'Klien Kami' }, kolom: [['judul', 'Judul'], ['detik', 'Lama satu putaran (detik)', 'geser', 8, 90]],
     html(b, c) { const p = c.d.klien || []; return p.length || c.edit ? bagian(b, teksB(b, 'judul', 'div', c, 0, 'judul-strip') + (p.length ? jalan(p.map(pelatLogo), b.detik || 32, 'balik') : kosongB(c, 'Belum ada klien. Tambahkan di tab Perusahaan dan Klien.')), 'strip klien', 'klien') : ''; } },
-  apps: { nama: 'Daftar aplikasi', tunggal: 1, awal: { judul: 'Daftar Aplikasi Operasional', sub: 'Pilih per perusahaan atau tandai bintang untuk akses cepat.' }, kolom: [['judul', 'Judul'], ['sub', 'Keterangan', 'panjang'], ['@kolom', 'Kartu per baris', 'geser', 1, 6]],
+  apps: { nama: 'Daftar aplikasi', tunggal: 1, awal: { judul: 'Daftar Aplikasi Operasional', sub: 'Tandai bintang untuk akses cepat.' }, kolom: [['judul', 'Judul'], ['sub', 'Keterangan', 'panjang'], ['@kolom', 'Kartu per baris', 'geser', 1, 6]],
     html(b, c) {
-      const per = c.d.perusahaan.filter(p => p.tampil === 'ya'), chip = (id, n) => `<button class="btn" data-saring="${esc(id)}" aria-pressed="${Publik.saring === id}">${esc(n)}</button>`;
-      return bagian(b, `<div class="wrap"><div class="kepala"><div>${teksB(b, 'judul', 'h2', c)}${teksB(b, 'sub', 'p', c, 1)}</div><div class="chips">${chip('', 'Semua')}${per.map(p => chip(p.id, p.nama.replace(/^(PT|CV) /, '').replace(' Group Indonesia', '').replace(' Hotel dan Pariwisata Medan', ''))).join('')}</div></div>
+      return bagian(b, `<div class="wrap"><div class="kepala"><div>${teksB(b, 'judul', 'h2', c)}${teksB(b, 'sub', 'p', c, 1)}</div></div>
         <div class="grid" id="kisi" style="--kolom:${Math.min(6, Math.max(1, +c.t.kolom || 3))}">${Publik.daftar()}</div></div>`, 'apps', 'aplikasi');
     } },
   statistik: { nama: 'Angka ringkas portal', tunggal: 1, awal: { judul: 'Terstruktur, Terpantau, dan Aman', sub: 'Pemantauan AI berjalan terjadwal, dan setiap perbaikan data menunggu persetujuan Owner dengan cadangan di Google Drive.' }, kolom: [['judul', 'Judul'], ['sub', 'Keterangan', 'panjang']],
